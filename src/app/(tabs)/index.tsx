@@ -16,6 +16,7 @@ import { Artwork } from '@/components/Artwork';
 import { PlaylistPickerSheet } from '@/components/PlaylistModals';
 import { TrackActionSheet } from '@/components/TrackActionSheet';
 import { TrackRow } from '@/components/TrackRow';
+import { ScanStatus } from '@/components/ScanStatus';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
 import { Colors, Radii, Spacing, hexToRgba } from '@/theme/tokens';
@@ -35,7 +36,6 @@ export default function HomeScreen() {
   const router = useRouter();
   const {
     allTracks,
-    demoTracks,
     localTracks,
     likedTracks,
     recentTracks,
@@ -86,9 +86,9 @@ export default function HomeScreen() {
   const displayedTracks = useMemo(() => {
     if (filter === 'device') return localTracks;
     if (filter === 'favorites') return likedTracks;
-    if (filter === 'music') return demoTracks;
+    if (filter === 'music') return allTracks;
     return allTracks;
-  }, [filter, allTracks, demoTracks, localTracks, likedTracks]);
+  }, [filter, allTracks, localTracks, likedTracks]);
 
   const handleImport = async () => {
     const imported = await importAudioFiles();
@@ -232,6 +232,7 @@ export default function HomeScreen() {
           </View>
         </LinearGradient>
 
+        <ScanStatus />
         {/* Jump Back In Carousel */}
         {recentTracks.length > 0 && (
           <View style={styles.section}>

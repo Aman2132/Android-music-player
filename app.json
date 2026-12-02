@@ -52,7 +52,8 @@
           ]
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "./plugins/withWindowsNativePaths"
     ],
     "experiments": {
       "typedRoutes": true,

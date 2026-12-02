@@ -33,10 +33,13 @@ export function TrackRow({
   return (
     <Pressable
       onPress={onPress}
+      disabled={track.available === false}
+      accessibilityLabel={`${track.title}${track.available === false ? ', unavailable' : ''}`}
       style={({ pressed }) => [
         styles.row,
         isActive && styles.activeRow,
         pressed && styles.pressedRow,
+        track.available === false && { opacity: 0.45 },
       ]}
     >
       {showIndex && typeof index === 'number' && (
@@ -80,7 +83,7 @@ export function TrackRow({
             </View>
           )}
           <Text style={styles.subtitle} numberOfLines={1}>
-            {track.artist}
+            {track.available === false ? 'Unavailable · file removed or access lost' : track.artist}
             {track.duration > 0 ? ` • ${formatDuration(track.duration)}` : ''}
           </Text>
         </View>

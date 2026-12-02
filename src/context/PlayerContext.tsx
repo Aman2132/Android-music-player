@@ -9,11 +9,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { useLibrary } from '@/context/LibraryContext';
-import { DEMO_TRACKS } from '@/data/catalog';
-import { StorageService } from '@/services/storage';
+import { StorageService, type PlaybackSession } from '@/services/storage';
+import { resolvePlaybackSession } from '@/services/playbackSession';
 import type { EqPresetId, RepeatMode, SleepTimerOption, Track } from '@/types/music';
 
 interface PlayerContextValue {
@@ -71,7 +71,7 @@ function triggerHaptic() {
 }
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
-  const { recordPlay, updateTrackDuration } = useLibrary();
+  const { recordPlay, updateTrackDuration, isHydrated, allTracks } = useLibrary();
 
   const player = useAudioPlayer(null, {
     updateInterval: 250,
@@ -79,7 +79,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   });
   const status = useAudioPlayerStatus(player);
 
-  const [queue, setQueue] = useState<Track[]>(DEMO_TRACKS);
+  const [queue, setQueue] = useState<Track[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [hasActivatedTrack, setHasActivatedTrack] = useState(false);
   const [sourceLabel, setSourceLabel] = useState('Resonance Featured');
@@ -91,14 +91,106 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [sleepTimer, setSleepTimerState] = useState<SleepTimerOption>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
 
-  const unshuffledQueueRef = useRef<Track[]>(DEMO_TRACKS);
+  const unshuffledQueueRef = useRef<Track[]>([]);
   const finishHandledRef = useRef(false);
   const prefsLoadedRef = useRef(false);
+  const interactedRef = useRef(false);
+  const restoreStartedRef = useRef(false);
+  const pendingSeekRef = useRef<number | null>(null);
+  const restoreSeekBusyRef = useRef(false);
+  const [sessionReady, setSessionReady] = useState(false);
+  const sessionRef = useRef<PlaybackSession | null>(null);
+  const libraryRef = useRef(allTracks);
+  const queueStateRef = useRef({ queue, currentIndex });
+  useEffect(() => { libraryRef.current = allTracks; }, [allTracks]);
+  useEffect(() => { queueStateRef.current = { queue, currentIndex }; }, [queue, currentIndex]);
 
   const currentTrack = useMemo(
     () => (hasActivatedTrack ? queue[currentIndex] ?? null : queue[0] ?? null),
     [hasActivatedTrack, queue, currentIndex],
   );
+
+  // Restore a paused session after the library is hydrated; never autoplay on launch.
+  useEffect(() => {
+    if (!isHydrated || restoreStartedRef.current) return;
+    restoreStartedRef.current = true;
+    let active = true;
+    void StorageService.getPlaybackSession().then((saved) => {
+      if (!active || interactedRef.current) { if (active) setSessionReady(true); return; }
+      const { queue: restored, index, position, unshuffled } = resolvePlaybackSession(saved, libraryRef.current);
+      setQueue(restored);
+      setCurrentIndex(index);
+      unshuffledQueueRef.current = unshuffled;
+      if (saved && restored.length) {
+        const track = restored[index];
+        setSourceLabel(saved.sourceLabel);
+        pendingSeekRef.current = position;
+        try {
+          player.replace(track.audioSource);
+          player.pause();
+          player.setActiveForLockScreen(true, { title: track.title, artist: track.artist, albumTitle: track.album,
+            artworkUrl: typeof track.artwork === 'string' ? track.artwork : undefined });
+          setHasActivatedTrack(true);
+        } catch { pendingSeekRef.current = null; }
+      }
+      setSessionReady(true);
+    });
+    return () => { active = false; };
+  }, [isHydrated, player]);
+
+  useEffect(() => {
+    if (!status.isLoaded || pendingSeekRef.current === null || restoreSeekBusyRef.current) return;
+    const position = pendingSeekRef.current;
+    restoreSeekBusyRef.current = true;
+    Reflect.set(player, 'volume', volume);
+    player.setPlaybackRate(playbackRate);
+    void player.seekTo(status.duration > 0 ? Math.min(position, status.duration) : position).catch(() => {}).finally(() => {
+      if (pendingSeekRef.current === position) pendingSeekRef.current = null;
+      restoreSeekBusyRef.current = false;
+    });
+  }, [status.isLoaded, status.duration, player, volume, playbackRate]);
+
+  useEffect(() => {
+    // Reconcile settings changes, refreshed metadata, and files removed from storage.
+    if (!sessionReady) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const visible = new Map(allTracks.filter((track) => track.available !== false).map((track) => [track.id, track]));
+      const { queue: previous, currentIndex: previousIndex } = queueStateRef.current;
+      const next = previous.map((track) => visible.get(track.id)).filter((track): track is Track => Boolean(track));
+      const activeId = previous[previousIndex]?.id;
+      const before = previous.slice(0, previousIndex).filter((track) => visible.has(track.id)).length;
+      const index = next[before]?.id === activeId ? before : next.findIndex((track) => track.id === activeId);
+      if (index < 0 && activeId) {
+        player.pause();
+        setHasActivatedTrack(false);
+        setCurrentIndex(0);
+      } else if (index >= 0) setCurrentIndex(index);
+      setQueue(next);
+      unshuffledQueueRef.current = unshuffledQueueRef.current.map((track) => visible.get(track.id)).filter((track): track is Track => Boolean(track));
+    });
+    return () => { active = false; };
+  }, [allTracks, sessionReady, player]);
+
+  const queueIds = useMemo(() => queue.map((track) => track.id), [queue]);
+  useEffect(() => {
+    sessionRef.current = sessionReady && hasActivatedTrack && currentTrack ? {
+      queueIds,
+      unshuffledIds: unshuffledQueueRef.current.map((track) => track.id),
+      currentTrackId: currentTrack.id, currentIndex,
+      position: pendingSeekRef.current ?? status.currentTime, sourceLabel,
+    } : null;
+  }, [sessionReady, hasActivatedTrack, currentTrack, queueIds, currentIndex, status.currentTime, sourceLabel]);
+
+  useEffect(() => {
+    if (!sessionReady) return;
+    const save = () => { void StorageService.setPlaybackSession(sessionRef.current).catch(() => {}); };
+    save();
+    const interval = setInterval(save, 5000);
+    const subscription = AppState.addEventListener('change', (state) => { if (state !== 'active') save(); });
+    return () => { clearInterval(interval); subscription.remove(); save(); };
+  }, [sessionReady, queue, currentIndex, sourceLabel, hasActivatedTrack]);
 
   // Configure background audio mode for Android & iOS
   useEffect(() => {
@@ -167,6 +259,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const loadAndPlay = useCallback(
     (track: Track) => {
+      if (track.available === false) return;
+      interactedRef.current = true;
+      pendingSeekRef.current = null;
       finishHandledRef.current = false;
       try {
         player.replace(track.audioSource);
@@ -178,6 +273,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           title: track.title,
           artist: track.artist,
           albumTitle: track.album,
+          artworkUrl: typeof track.artwork === 'string' ? track.artwork : undefined,
         });
         player.play();
       } catch {
@@ -196,7 +292,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const playTrack = useCallback(
     (track: Track, list?: Track[], label?: string) => {
       triggerHaptic();
-      const baseList = list && list.length > 0 ? list : [track];
+      if (track.available === false) return;
+      const baseList = (list && list.length > 0 ? list : [track]).filter((item) => item.available !== false);
       unshuffledQueueRef.current = baseList;
 
       if (shuffle && baseList.length > 1) {
@@ -217,6 +314,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const playList = useCallback(
     (tracks: Track[], startIndex = 0, label?: string, forceShuffle?: boolean) => {
+      const selectedId = tracks[startIndex]?.id;
+      tracks = tracks.filter((track) => track.available !== false);
+      startIndex = Math.max(0, tracks.findIndex((track) => track.id === selectedId));
       if (tracks.length === 0) return;
       triggerHaptic();
       unshuffledQueueRef.current = tracks;
@@ -342,7 +442,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [persistPrefs]);
 
   const addToQueue = useCallback((track: Track) => {
+    if (track.available === false) return;
     triggerHaptic();
+    unshuffledQueueRef.current = [...unshuffledQueueRef.current, track];
     setQueue((prev) => {
       if (prev.length === 0) return [track];
       return [...prev, track];
@@ -351,7 +453,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const playNextInQueue = useCallback(
     (track: Track) => {
+      if (track.available === false) return;
       triggerHaptic();
+      const original = [...unshuffledQueueRef.current];
+      const activeIndex = original.findIndex((item) => item.id === queue[currentIndex]?.id);
+      original.splice(activeIndex + 1, 0, track);
+      unshuffledQueueRef.current = original;
       setQueue((prev) => {
         if (prev.length === 0) return [track];
         const copy = [...prev];
@@ -359,7 +466,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         return copy;
       });
     },
-    [currentIndex],
+    [currentIndex, queue],
   );
 
   const removeFromQueue = useCallback(

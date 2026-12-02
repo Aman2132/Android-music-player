@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,12 +16,13 @@ import { Artwork } from '@/components/Artwork';
 import { CreatePlaylistModal, PlaylistPickerSheet } from '@/components/PlaylistModals';
 import { TrackActionSheet } from '@/components/TrackActionSheet';
 import { TrackRow } from '@/components/TrackRow';
+import { ScanStatus } from '@/components/ScanStatus';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
 import { Colors, Radii, Spacing } from '@/theme/tokens';
 import type { Track } from '@/types/music';
 
-type LibraryTab = 'all' | 'playlists' | 'liked' | 'device' | 'artists';
+type LibraryTab = 'all' | 'playlists' | 'liked' | 'device' | 'artists' | 'folders';
 
 export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
@@ -35,6 +37,7 @@ export default function LibraryScreen() {
     scanDeviceMusic,
     importAudioFiles,
     createPlaylist,
+    folders,
   } = useLibrary();
   const { playTrack } = usePlayer();
 
@@ -89,6 +92,9 @@ export default function LibraryScreen() {
         </View>
 
         <View style={styles.headerBtns}>
+          <Pressable onPress={() => router.push('/library-settings')} style={styles.iconBtn} accessibilityLabel="Library settings">
+            <Ionicons name="settings-outline" size={21} color={Colors.textPrimary} />
+          </Pressable>
           <Pressable
             onPress={scanDeviceMusic}
             style={styles.iconBtn}
@@ -131,6 +137,7 @@ export default function LibraryScreen() {
               { id: 'liked', label: `Liked (${likedTracks.length})` },
               { id: 'device', label: `On Device (${localTracks.length})` },
               { id: 'artists', label: 'Artists' },
+              { id: 'folders', label: 'Folders' },
             ] as const
           ).map((item) => {
             const active = tab === item.id;
@@ -157,10 +164,25 @@ export default function LibraryScreen() {
         </Pressable>
       </View>
 
-      <ScrollView
+      <FlatList
+        data={tab === 'device' ? localTracks : tab === 'liked' ? likedTracks : []}
+        keyExtractor={(track) => track.id}
+        renderItem={({ item: track, index }) => <TrackRow track={track} index={index} showIndex
+          onPress={() => playTrack(track, tab === 'device' ? localTracks : likedTracks, tab === 'device' ? 'On-Device Audio' : 'Liked Songs')}
+          onMorePress={setActionTrack} />}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
-      >
+        ListHeaderComponent={<>
+        <ScanStatus />
+        {tab === 'folders' && <View style={styles.listWrap}>
+          {folders.length === 0 && <Text style={styles.plSub}>Scan your phone to discover music folders.</Text>}
+          {folders.map((folder) => <Pressable key={folder.path} style={styles.playlistRow}
+            onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: `folder:${encodeURIComponent(folder.path)}` } })}>
+            <Ionicons name="folder-outline" size={28} color={Colors.accent} />
+            <View style={styles.plMeta}><Text style={styles.plTitle} numberOfLines={2}>{folder.path}</Text><Text style={styles.plSub}>{folder.count} audio files</Text></View>
+            <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+          </Pressable>)}
+        </View>}
         {(tab === 'all' || tab === 'playlists') && (
           <View style={styles.listWrap}>
             {sortedPlaylists.map((pl) => {
@@ -228,18 +250,7 @@ export default function LibraryScreen() {
                   Tap the heart icon on any track to save it here.
                 </Text>
               </View>
-            ) : (
-              likedTracks.map((track, idx) => (
-                <TrackRow
-                  key={track.id}
-                  track={track}
-                  index={idx}
-                  showIndex
-                  onPress={() => playTrack(track, likedTracks, 'Liked Songs')}
-                  onMorePress={setActionTrack}
-                />
-              ))
-            )}
+            ) : null}
           </View>
         )}
 
@@ -263,16 +274,6 @@ export default function LibraryScreen() {
               </View>
             </View>
 
-            {localTracks.map((track, idx) => (
-              <TrackRow
-                key={track.id}
-                track={track}
-                index={idx}
-                showIndex
-                onPress={() => playTrack(track, localTracks, 'On-Device Audio')}
-                onMorePress={setActionTrack}
-              />
-            ))}
           </View>
         )}
 
@@ -310,7 +311,8 @@ export default function LibraryScreen() {
             ))}
           </View>
         )}
-      </ScrollView>
+        </>}
+      />
 
       <CreatePlaylistModal
         visible={showCreateModal}

@@ -32,6 +32,29 @@ export interface Track {
   bpm?: number;
   lyrics?: LyricLine[];
   addedAt: number;
+  folder?: string;
+  filename?: string;
+  available?: boolean;
+  isRecording?: boolean;
+  isRingtone?: boolean;
+  metadataVersion?: number;
+}
+
+export interface LibrarySettings {
+  showDemoMusic: boolean;
+  autoRefresh: boolean;
+  includedFolders: string[];
+  excludedFolders: string[];
+  hideRecordings: boolean;
+  hideRingtones: boolean;
+  hideWhatsAppAudio: boolean;
+}
+
+export interface ScanProgress {
+  phase: 'permission' | 'reading';
+  processed: number;
+  found: number;
+  filename: string;
 }
 
 export interface Playlist {

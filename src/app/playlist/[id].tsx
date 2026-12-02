@@ -4,8 +4,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  ActivityIndicator,
+  FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -17,6 +18,7 @@ import { MiniPlayer } from '@/components/MiniPlayer';
 import { CreatePlaylistModal, PlaylistPickerSheet } from '@/components/PlaylistModals';
 import { TrackActionSheet } from '@/components/TrackActionSheet';
 import { TrackRow } from '@/components/TrackRow';
+import { ScanStatus } from '@/components/ScanStatus';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
 import { Colors, Radii, Spacing, formatTotalMinutes, hexToRgba } from '@/theme/tokens';
@@ -34,6 +36,9 @@ export default function PlaylistDetailScreen() {
     removeTrackFromPlaylist,
     scanDeviceMusic,
     importAudioFiles,
+    isScanning,
+    isImporting,
+    isHydrated,
   } = useLibrary();
   const {
     currentTrack,
@@ -147,10 +152,15 @@ export default function PlaylistDetailScreen() {
         )}
       </View>
 
-      <ScrollView
+      <FlatList
+        data={tracks}
+        keyExtractor={(track, index) => `${track.id}-${index}`}
+        initialNumToRender={16}
+        renderItem={({ item: track, index }) => <TrackRow track={track} index={index} showIndex
+          onPress={() => playTrack(track, tracks, playlist.title)} onMorePress={setActionTrack} />}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
-      >
+        ListHeaderComponent={<>
         {/* Hero Artwork & Info */}
         <View style={styles.hero}>
           <View style={styles.artworkShadow}>
@@ -179,13 +189,13 @@ export default function PlaylistDetailScreen() {
           <View style={styles.leftActions}>
             {playlist.id === 'device' && (
               <>
-                <Pressable onPress={scanDeviceMusic} style={styles.pillBtn}>
-                  <Ionicons name="scan-outline" size={16} color={Colors.textPrimary} />
-                  <Text style={styles.pillBtnText}>Scan</Text>
+                <Pressable disabled={isScanning || !isHydrated} onPress={scanDeviceMusic} style={styles.pillBtn}>
+                  {isScanning ? <ActivityIndicator size="small" color={Colors.accent} /> : <Ionicons name="scan-outline" size={16} color={Colors.textPrimary} />}
+                  <Text style={styles.pillBtnText}>{isScanning ? 'Scanning…' : 'Scan'}</Text>
                 </Pressable>
-                <Pressable onPress={importAudioFiles} style={styles.pillBtn}>
+                <Pressable disabled={isImporting || !isHydrated} onPress={importAudioFiles} style={styles.pillBtn}>
                   <Ionicons name="folder-open-outline" size={16} color={Colors.textPrimary} />
-                  <Text style={styles.pillBtnText}>Import</Text>
+                  <Text style={styles.pillBtnText}>{isImporting ? 'Importing…' : 'Import'}</Text>
                 </Pressable>
               </>
             )}
@@ -228,8 +238,9 @@ export default function PlaylistDetailScreen() {
           </View>
         </View>
 
-        {/* Tracklist */}
-        {tracks.length === 0 ? (
+        {(playlist.id === 'device' || playlist.id.startsWith('folder:')) && <ScanStatus />}
+        </>}
+        ListEmptyComponent={
           <View style={styles.emptyBox}>
             <Ionicons name="musical-notes-outline" size={34} color={Colors.textMuted} />
             <Text style={styles.emptyTitle}>Nothing here yet</Text>
@@ -239,21 +250,8 @@ export default function PlaylistDetailScreen() {
                 : 'Add tracks using the "..." menu on any song in Home or Search.'}
             </Text>
           </View>
-        ) : (
-          <View style={styles.list}>
-            {tracks.map((track, idx) => (
-              <TrackRow
-                key={`${track.id}-${idx}`}
-                track={track}
-                index={idx}
-                showIndex
-                onPress={() => playTrack(track, tracks, playlist.title)}
-                onMorePress={setActionTrack}
-              />
-            ))}
-          </View>
-        )}
-      </ScrollView>
+        }
+      />
 
       {/* Docked MiniPlayer */}
       <View style={{ paddingBottom: insets.bottom + 4, backgroundColor: Colors.bg }}>

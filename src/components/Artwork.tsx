@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Colors } from '@/theme/tokens';
@@ -23,7 +23,8 @@ export function Artwork({
   secondaryColor = '#0E241C',
   iconName = 'musical-notes',
 }: ArtworkProps) {
-  if (source !== null && source !== undefined) {
+  const [failedSource, setFailedSource] = useState<ArtworkProps['source']>();
+  if (source !== null && source !== undefined && source !== failedSource) {
     return (
       <View
         style={[
@@ -36,6 +37,7 @@ export function Artwork({
           style={{ width: size, height: size, borderRadius }}
           contentFit="cover"
           transition={200}
+          onError={() => setFailedSource(source)}
         />
       </View>
     );

@@ -1,9 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+import * as MediaLibrary from 'expo-media-library';
 
 import { BROWSE_GENRES, CURATED_PLAYLISTS, DEMO_TRACKS, DEVICE_COLOR_PALETTES } from '@/data/catalog';
-import { pickAudioFilesAsync, scanDeviceAudioAsync } from '@/services/deviceLibrary';
+import { checkImportedTracks, pickAudioFilesAsync, scanDeviceAudioAsync } from '@/services/deviceLibrary';
+import { DEFAULT_LIBRARY_SETTINGS, isTrackVisible, reconcileDeviceTracks } from '@/services/libraryRules';
 import { StorageService } from '@/services/storage';
-import type { Playlist, Track } from '@/types/music';
+import type { LibrarySettings, Playlist, ScanProgress, Track } from '@/types/music';
 
 interface LibraryContextValue {
   isHydrated: boolean;
@@ -21,6 +24,12 @@ interface LibraryContextValue {
   allPlaylists: Playlist[];
   recentSearches: string[];
   isScanning: boolean;
+  isImporting: boolean;
+  scanProgress: ScanProgress | null;
+  cancelScan: () => void;
+  settings: LibrarySettings;
+  updateSettings: (patch: Partial<LibrarySettings>) => void;
+  folders: { path: string; count: number }[];
   permissionState: 'idle' | 'granted' | 'denied' | 'unsupported';
   scanMessage: string | null;
   isLiked: (trackId: string) => boolean;
@@ -58,6 +67,16 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [durationOverrides, setDurationOverrides] = useState<Record<string, number>>({});
   const [isScanning, setIsScanning] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null);
+  const [settings, setSettings] = useState<LibrarySettings>(DEFAULT_LIBRARY_SETTINGS);
+  const scanController = useRef<AbortController | null>(null);
+  const scanCancelEpoch = useRef(0);
+  const importBusy = useRef(false);
+  const deviceTracksRef = useRef(deviceTracks);
+  const importedTracksRef = useRef(importedTracks);
+  useEffect(() => { deviceTracksRef.current = deviceTracks; }, [deviceTracks]);
+  useEffect(() => { importedTracksRef.current = importedTracks; }, [importedTracks]);
   const [permissionState, setPermissionState] = useState<
     'idle' | 'granted' | 'denied' | 'unsupported'
   >('idle');
@@ -66,18 +85,22 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [liked, playlists, recent, imported, searches] = await Promise.all([
+      const [liked, playlists, recent, imported, searches, device, preferences] = await Promise.all([
         StorageService.getLikedIds(),
         StorageService.getCustomPlaylists(),
         StorageService.getRecentlyPlayed(),
         StorageService.getImportedTracks(),
         StorageService.getRecentSearches(),
+        StorageService.getDeviceTracks(),
+        StorageService.getLibrarySettings(),
       ]);
       if (!active) return;
       setLikedIds(liked);
       setCustomPlaylists(playlists);
       setRecentlyPlayedIds(recent);
       setImportedTracks(imported);
+      setDeviceTracks(device);
+      setSettings(preferences);
       setRecentSearches(searches);
       setIsHydrated(true);
     })();
@@ -86,12 +109,33 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const updateSettings = useCallback((patch: Partial<LibrarySettings>) => {
+    setSettings((previous) => ({ ...previous, ...patch }));
+  }, []);
+
+  useEffect(() => {
+    if (isHydrated) void StorageService.setLibrarySettings(settings);
+  }, [isHydrated, settings]);
+
+  const folders = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const track of deviceTracks) {
+      const folder = track.folder ?? 'Device Audio';
+      counts.set(folder, (counts.get(folder) ?? 0) + 1);
+    }
+    return [...counts].map(([path, count]) => ({ path, count })).sort((a, b) => a.path.localeCompare(b.path));
+  }, [deviceTracks]);
+
+  const demoTracks = useMemo(() => settings.showDemoMusic ? DEMO_TRACKS : [], [settings.showDemoMusic]);
+  const curatedPlaylists = useMemo(() => settings.showDemoMusic ? CURATED_PLAYLISTS : [], [settings.showDemoMusic]);
+
   const allTracks = useMemo(() => {
     const seenIds = new Set<string>();
     const seenUris = new Set<string>();
     const combined: Track[] = [];
 
-    for (const raw of [...importedTracks, ...deviceTracks, ...DEMO_TRACKS]) {
+    for (const raw of [...importedTracks, ...deviceTracks, ...demoTracks]) {
+      if (!isTrackVisible(raw, settings)) continue;
       if (seenIds.has(raw.id)) continue;
       if (typeof raw.audioSource === 'object' && raw.audioSource?.uri) {
         if (seenUris.has(raw.audioSource.uri)) continue;
@@ -106,7 +150,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       );
     }
     return combined;
-  }, [importedTracks, deviceTracks, durationOverrides]);
+  }, [importedTracks, deviceTracks, durationOverrides, demoTracks, settings]);
 
   const trackMap = useMemo(() => {
     const map = new Map<string, Track>();
@@ -163,8 +207,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   }, [likedIds, localTracks]);
 
   const allPlaylists = useMemo(
-    () => [...systemPlaylists, ...customPlaylists, ...CURATED_PLAYLISTS],
-    [systemPlaylists, customPlaylists],
+    () => [...systemPlaylists, ...customPlaylists, ...curatedPlaylists],
+    [systemPlaylists, customPlaylists, curatedPlaylists],
   );
 
   const isLiked = useCallback((trackId: string) => likedSet.has(trackId), [likedSet]);
@@ -237,9 +281,16 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           createdAt: 0,
         };
       }
+      if (id.startsWith('folder:')) {
+        const path = decodeURIComponent(id.slice(7));
+        const matching = deviceTracks.filter((track) => (track.folder ?? 'Device Audio') === path);
+        return { id, title: path.split('/').filter(Boolean).pop() ?? path, subtitle: 'Device Folder',
+          description: path, trackIds: matching.map((track) => track.id), isSystem: true,
+          accentColor: '#0096C7', secondaryColor: '#1ED760', createdAt: 0 };
+      }
       return allPlaylists.find((p) => p.id === id);
     },
-    [allPlaylists, allTracks, recentlyPlayedIds],
+    [allPlaylists, allTracks, recentlyPlayedIds, deviceTracks],
   );
 
   const getPlaylistTracks = useCallback(
@@ -333,22 +384,89 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     StorageService.setRecentSearches([]);
   }, []);
 
-  const scanDeviceMusic = useCallback(async () => {
+  const runScan = useCallback(async (requestPermission: boolean) => {
+    if (!isHydrated || scanController.current) return;
+    const controller = new AbortController();
+    scanController.current = controller;
     setIsScanning(true);
+    setScanMessage(null);
     try {
-      const res = await scanDeviceAudioAsync();
-      setDeviceTracks(res.tracks);
-      setPermissionState(res.permissionStatus);
+      const res = await scanDeviceAudioAsync({ signal: controller.signal,
+        previous: deviceTracksRef.current, requestPermission, onProgress: setScanProgress });
+      if (res.completed && !controller.signal.aborted) {
+        const next = reconcileDeviceTracks(deviceTracksRef.current, res.tracks);
+        deviceTracksRef.current = next;
+        setDeviceTracks(next);
+        await StorageService.setDeviceTracks(next);
+        const before = importedTracksRef.current;
+        const imports = await checkImportedTracks(before);
+        if (!importBusy.current && importedTracksRef.current === before) {
+          importedTracksRef.current = imports;
+          setImportedTracks(imports);
+          await StorageService.setImportedTracks(imports);
+        }
+      }
+      if (!controller.signal.aborted) setPermissionState(res.permissionStatus);
       setScanMessage(res.message);
+    } catch (error) {
+      setScanMessage(error instanceof Error ? error.message : 'Unable to refresh audio library.');
     } finally {
+      scanController.current = null;
       setIsScanning(false);
+      setScanProgress(null);
     }
+  }, [isHydrated]);
+
+  const scanDeviceMusic = useCallback(() => runScan(true), [runScan]);
+  const cancelScan = useCallback(() => {
+    scanCancelEpoch.current++;
+    scanController.current?.abort();
+    setScanMessage('Cancelling scan…');
   }, []);
 
+  // Refresh saved libraries without showing permission dialogs. Debounce MediaStore changes.
+  useEffect(() => {
+    if (!isHydrated || !settings.autoRefresh || Platform.OS === 'web') return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      const epoch = scanCancelEpoch.current;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!active || epoch !== scanCancelEpoch.current) return;
+        if (scanController.current) { refresh(); return; }
+        void MediaLibrary.getPermissionsAsync(false, ['audio']).then((permission) => {
+          if (!active) return;
+          if (permission.granted) { void runScan(false); return; }
+          setPermissionState('denied');
+          setDeviceTracks((tracks) => tracks.map((track) => ({ ...track, available: false })));
+          const before = importedTracksRef.current;
+          void checkImportedTracks(before).then((imports) => {
+            if (active && !importBusy.current && importedTracksRef.current === before) {
+              importedTracksRef.current = imports;
+              setImportedTracks(imports);
+              void StorageService.setImportedTracks(imports).catch(() => {});
+            }
+          }).catch(() => {});
+        }).catch(() => {});
+      }, 1500);
+    };
+    refresh();
+    const media = MediaLibrary.addListener(refresh);
+    const app = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
+    return () => { active = false; clearTimeout(timer); media.remove(); app.remove(); };
+  }, [isHydrated, settings.autoRefresh, runScan]);
+
+  useEffect(() => () => scanController.current?.abort(), []);
+
   const importAudioFiles = useCallback(async () => {
-    const picked = await pickAudioFilesAsync();
-    if (picked.length > 0) {
-      setImportedTracks((prev) => {
+    if (importBusy.current || !isHydrated) return [];
+    importBusy.current = true;
+    setIsImporting(true);
+    try {
+      const picked = await pickAudioFilesAsync();
+      if (picked.length > 0) {
+        const prev = importedTracksRef.current;
         const existingUris = new Set(
           prev
             .map((t) => (typeof t.audioSource === 'object' ? t.audioSource.uri : ''))
@@ -358,15 +476,22 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           (p) => typeof p.audioSource === 'object' && !existingUris.has(p.audioSource.uri ?? ''),
         );
         const next = [...fresh, ...prev];
-        StorageService.setImportedTracks(next);
-        return next;
-      });
-      setScanMessage(
-        `Imported ${picked.length} audio ${picked.length === 1 ? 'file' : 'files'} into library.`,
-      );
+        importedTracksRef.current = next;
+        setImportedTracks(next);
+        await StorageService.setImportedTracks(next);
+        setScanMessage(
+          `Imported ${fresh.length} new audio ${fresh.length === 1 ? 'file' : 'files'} into library.`,
+        );
+      }
+      return picked;
+    } catch (error) {
+      setScanMessage(error instanceof Error ? error.message : 'Unable to import audio files.');
+      return [];
+    } finally {
+      importBusy.current = false;
+      setIsImporting(false);
     }
-    return picked;
-  }, []);
+  }, [isHydrated]);
 
   const updateTrackDuration = useCallback((trackId: string, duration: number) => {
     if (!Number.isFinite(duration) || duration <= 0) return;
@@ -380,7 +505,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     () => ({
       isHydrated,
       allTracks,
-      demoTracks: DEMO_TRACKS,
+      demoTracks,
       deviceTracks,
       importedTracks,
       localTracks,
@@ -388,11 +513,17 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       likedTracks,
       recentlyPlayedIds,
       recentTracks,
-      curatedPlaylists: CURATED_PLAYLISTS,
+      curatedPlaylists,
       customPlaylists,
       allPlaylists,
       recentSearches,
       isScanning,
+      isImporting,
+      scanProgress,
+      cancelScan,
+      settings,
+      updateSettings,
+      folders,
       permissionState,
       scanMessage,
       isLiked,
@@ -426,6 +557,14 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       allPlaylists,
       recentSearches,
       isScanning,
+      isImporting,
+      scanProgress,
+      cancelScan,
+      settings,
+      updateSettings,
+      folders,
+      demoTracks,
+      curatedPlaylists,
       permissionState,
       scanMessage,
       isLiked,

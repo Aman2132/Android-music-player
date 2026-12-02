@@ -17,6 +17,31 @@ A Spotify-inspired, OLED dark-mode Android music player built with **React Nativ
 
 ## Running the App
 
+Device scans now show live checked/found counts, the current filename, cancellation,
+and result messages, including inside **On-Device Audio**. Scans page through the
+whole audio library and save completed results for the next launch. Cancelled or
+failed scans keep the previous library.
+
+Embedded title, artist, album, genre, duration, and artwork are read by the local
+`modules/audio-metadata` Expo module. Artwork is stored in app files; missing or
+unsupported artwork uses a placeholder. Imported audio is copied to permanent app
+storage, with older cached imports migrated when refreshed.
+
+Open **Your Library → settings** for the demo music toggle, automatic refresh,
+folder selection/exclusions, and recording, ringtone, and WhatsApp filters.
+The **Folders** tab browses discovered folders. Recording filters use Android's
+labels and common folder names; manually imported files remain visible.
+Automatic refresh runs while the app is open and when it returns to the foreground,
+with permission already granted. Removed or inaccessible songs are marked unavailable.
+
+The last track, queue, source, and playback position are saved and restored paused;
+opening the app never starts playback automatically. Position is saved every five
+seconds and when the app goes into the background.
+
+Rebuild the native app after pulling these changes: the metadata module is not
+included in Expo Go. Android is verified locally; iOS native code requires a build
+on an Apple build host.
+
 ```bash
 # Start Metro dev server
 npx expo start
@@ -28,6 +53,12 @@ npx expo run:android
 npx expo start --web
 ```
 
+On Windows, `plugins/withWindowsNativePaths.js` shortens native object paths and
+places the app's CMake cache in `.cxx` to avoid Ninja's Windows path limit.
+After pulling changes to config plugins, run
+`npx expo prebuild --platform android --no-install` before rebuilding with
+`npx expo run:android`. See [Reanimated's Windows build guide](https://docs.swmansion.com/react-native-reanimated/docs/guides/building-on-windows/).
+
 ## Verification
 
 ```bash
@@ -35,4 +66,5 @@ npx tsc --noEmit
 npx expo lint
 npx expo-doctor
 npx expo export --platform android
+npm test
 ```
