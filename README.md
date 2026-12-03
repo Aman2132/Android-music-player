@@ -6,7 +6,7 @@ A Spotify-inspired, OLED dark-mode Android music player built with **React Nativ
 
 - **Play Out of the Box (100% Offline)**: Includes 8 bundled polyphonic musical tracks (`assets/audio/`) with matching editorial cover artwork (`assets/artwork/`), dynamic ambient gradients, and synced interactive lyrics.
 - **Android Local Music Scanner & File Importer**:
-  - Scans Android `MediaStore` (`expo-media-library` with granular `audio` permission) for MP3, M4A, FLAC, OGG, and WAV files.
+  - Scans accessible Android `MediaStore.Files` entries with audio/video permissions, including `video/webm`, other video containers, and unclassified files that contain audio.
   - Supports manual multi-file import (`expo-document-picker`) directly from device storage or Downloads.
 - **Spotify-Grade Navigation & UI**:
   - **Home**: Ambient color-matched hero, filter chips, 2×3 quick-access grid, Recently Played carousel, Curated Mixes, and local scanner banner.
@@ -16,6 +16,24 @@ A Spotify-inspired, OLED dark-mode Android music player built with **React Nativ
 - **Background Playback & Lock Screen Controls**: Configured with `expo-audio` foreground service metadata and lock-screen transport integration.
 
 ## Running the App
+
+Android scans inspect the actual audio stream instead of relying on a filename
+extension or an `audio/*` MIME type. Files classified as video (including WebM)
+are included when they contain audio; silent videos are skipped. Scans page by
+stable MediaStore ID, preserve existing track IDs, report unreadable files, and
+do not replace the library if cancelled or if a page query fails. Individual file
+failures do not stop the remaining scan. Cached audio is rechecked when its name,
+size, or modification time changes.
+
+Allow **music/audio** and **all videos** when scanning to include video-labelled
+tracks. With denied or selected-only access, the scan reports limited coverage.
+Existing folder and recording filters still control which scanned tracks are
+shown. Android restricts private app folders and files absent from its media
+index; use **Import Files** for files that the system picker can access. The
+Android importer accepts any MIME type, verifies that a selection contains
+audio, skips invalid selections individually, and saves accepted tracks to app
+storage. Detecting an audio stream does not guarantee a device can decode its
+codec. This change requires rebuilding the native Android app.
 
 Device scans now show live checked/found counts, the current filename, cancellation,
 and result messages, including inside **On-Device Audio**. Scans page through the

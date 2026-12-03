@@ -4,7 +4,7 @@ import * as MediaLibrary from 'expo-media-library';
 import { Platform } from 'react-native';
 
 import { DEVICE_COLOR_PALETTES } from '@/data/catalog';
-import { hasNativeMetadata, isAudioAvailable, readAudioMetadata } from '@/services/audioMetadata';
+import { hasNativeMetadata, hasNativeMediaScan, isAudioAvailable, listDeviceMediaPage, readAudioMetadata } from '@/services/audioMetadata';
 import type { AudioSourceKind, ScanProgress, Track } from '@/types/music';
 
 export interface DeviceScanResult {
@@ -12,6 +12,97 @@ export interface DeviceScanResult {
   permissionStatus: 'granted' | 'denied' | 'unsupported';
   message: string;
   completed: boolean;
+}
+
+interface ScanOptions {
+  signal: AbortSignal;
+  previous: Track[];
+  requestPermission: boolean;
+  onProgress: (progress: ScanProgress) => void;
+}
+
+export async function hasDeviceMediaPermissionAsync(): Promise<boolean> {
+  const audio = await MediaLibrary.getPermissionsAsync(false, ['audio']);
+  if (audio.granted) return true;
+  return Platform.OS === 'android' && hasNativeMediaScan
+    ? (await MediaLibrary.getPermissionsAsync(false, ['video'])).granted : false;
+}
+
+async function scanAndroidMedia(options: ScanOptions): Promise<DeviceScanResult> {
+  if (options.requestPermission) await MediaLibrary.requestPermissionsAsync(false, ['audio', 'video']);
+  const [audio, video] = await Promise.all([
+    MediaLibrary.getPermissionsAsync(false, ['audio']), MediaLibrary.getPermissionsAsync(false, ['video']),
+  ]);
+  if (!audio.granted && !video.granted) return {
+    tracks: [], completed: false, permissionStatus: 'denied',
+    message: 'Allow music/audio and video access to scan all tracks, including WebM. You can also use Import Files.',
+  };
+  const previous = new Map(options.previous.map((track) => [track.id, track]));
+  const previousUris = new Map(options.previous.flatMap((track) => typeof track.audioSource === 'object' ? [[track.audioSource.uri, track] as const] : []));
+  const seen = new Set<string>();
+  const tracks: Track[] = [];
+  let cursor = '0';
+  let processed = 0;
+  let found = 0;
+  let unreadable = 0;
+  while (true) {
+    if (options.signal.aborted) throw new Error('Cancelled');
+    const candidates = await listDeviceMediaPage(cursor, 100);
+    if (!candidates.length) break;
+    const nextCursor = candidates[candidates.length - 1].cursor;
+    if (!/^\d+$/.test(nextCursor) || BigInt(nextCursor) <= BigInt(cursor)) throw new Error('Android returned an invalid scan cursor. Your saved library is unchanged.');
+    cursor = nextCursor;
+    for (let offset = 0; offset < candidates.length; offset += 4) {
+      if (options.signal.aborted) throw new Error('Cancelled');
+      const batch = candidates.slice(offset, offset + 4);
+      const results = await Promise.all(batch.map(async (candidate): Promise<Track | null> => {
+        if (seen.has(candidate.uri)) return null;
+        seen.add(candidate.uri);
+        // Preserve existing IDs so playlists/likes survive the scanner upgrade.
+        const old = previousUris.get(candidate.uri) ?? previous.get(`device-${candidate.uri}`);
+        const id = old?.id ?? `device-${candidate.uri}`;
+        const fingerprint = `${candidate.modificationTime}:${candidate.size}:${candidate.mediaKind}`;
+        try {
+          if (old?.available !== false && old?.filename === candidate.filename && old.metadataVersion === 2 &&
+              old.mediaFingerprint === fingerprint && (!old.artwork || typeof old.artwork !== 'string' || new File(old.artwork).exists)) {
+            const available = await isAudioAvailable(candidate.uri);
+            if (available !== false) return old;
+            unreadable++;
+            return { ...old, available: false };
+          }
+          const metadata = await readAudioMetadata(candidate.uri);
+          if (metadata.available === false) { unreadable++; return old ? { ...old, available: false } : null; }
+          // Retain known audio when only the platform's tag/extractor support is missing.
+          // Other containers must actually report audio; silent videos/documents are excluded.
+          if (metadata.hasAudio === false) return null;
+          if (metadata.hasAudio !== true && candidate.mediaKind !== 'audio' && !candidate.mimeType?.startsWith('audio/')) {
+            unreadable++;
+            return old ? { ...old, available: false } : null;
+          }
+          return { ...buildLocalTrack({ id, filename: candidate.filename || 'Audio Track', uri: candidate.uri,
+            duration: metadata.duration ?? 0, sourceKind: 'device', addedAt: candidate.modificationTime * 1000 }),
+            ...metadata, metadataVersion: 2, mediaFingerprint: fingerprint };
+        } catch {
+          unreadable++;
+          return old ? { ...old, available: false } : null;
+        }
+      }));
+      if (options.signal.aborted) throw new Error('Cancelled');
+      const resolved = results.filter((track): track is Track => track !== null);
+      tracks.push(...resolved);
+      found += resolved.filter((track) => track.available !== false).length;
+      processed += batch.length;
+      options.onProgress({ phase: 'reading', processed, found,
+        filename: batch[batch.length - 1]?.filename ?? '' });
+    }
+    // Do not assume providers honor the requested page size. The cursor always advances.
+  }
+  const limited = !audio.granted || !video.granted || video.accessPrivileges === 'limited';
+  return { tracks, completed: true, permissionStatus: 'granted',
+    message: `Scan complete: ${tracks.filter((track) => track.available !== false).length} audio tracks found.` +
+      (unreadable ? ` ${unreadable} files could not be read or verified as audio.` : '') +
+      (limited ? ' Access is limited. Allow music/audio and all videos in Android Settings to include every indexed track.' : '') +
+      ' Missing an unindexed file? Use Import Files.' };
 }
 
 function hashString(input: string): number {
@@ -77,12 +168,7 @@ function buildLocalTrack(params: {
   };
 }
 
-export async function scanDeviceAudioAsync(options: {
-  signal: AbortSignal;
-  previous: Track[];
-  requestPermission: boolean;
-  onProgress: (progress: ScanProgress) => void;
-}): Promise<DeviceScanResult> {
+export async function scanDeviceAudioAsync(options: ScanOptions): Promise<DeviceScanResult> {
   if (Platform.OS === 'web') {
     return {
       tracks: [],
@@ -95,6 +181,7 @@ export async function scanDeviceAudioAsync(options: {
 
   try {
     options.onProgress({ phase: 'permission', processed: 0, found: 0, filename: '' });
+    if (Platform.OS === 'android' && hasNativeMediaScan) return await scanAndroidMedia(options);
     const permission = await (options.requestPermission
       ? MediaLibrary.requestPermissionsAsync(false, ['audio'])
       : MediaLibrary.getPermissionsAsync(false, ['audio']));
@@ -164,7 +251,8 @@ export async function scanDeviceAudioAsync(options: {
       permissionStatus: 'granted',
       message: `Scan complete: ${tracks.filter((track) => track.available !== false).length} audio files found.` +
         (failed ? ` ${failed} files could not be read.` : '') +
-        (!hasNativeMetadata ? ' Rebuild the app to enable embedded tags and artwork.' : ''),
+        (!hasNativeMetadata ? ' Rebuild the app to enable embedded tags and artwork.' : '') +
+        (Platform.OS === 'android' ? ' Rebuild the Android app to include video-labelled and unclassified audio containers.' : ''),
     };
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : 'Unable to scan device library.';
@@ -177,32 +265,44 @@ export async function scanDeviceAudioAsync(options: {
   }
 }
 
-export async function pickAudioFilesAsync(): Promise<Track[]> {
+export async function pickAudioFilesAsync(): Promise<{ tracks: Track[]; skippedCount: number; canceled: boolean }> {
   const result = await DocumentPicker.getDocumentAsync({
-    type: ['audio/*', 'application/ogg'],
+    // A valid WebM can be labelled video/webm or even application/octet-stream.
+    type: Platform.OS === 'android' ? '*/*' : ['audio/*', 'application/ogg'],
     multiple: true,
     copyToCacheDirectory: true,
   });
 
   if (result.canceled || !result.assets) {
-    return [];
+    return { tracks: [], skippedCount: 0, canceled: true };
   }
 
   const tracks: Track[] = [];
+  const seen = new Set<string>();
+  let skippedCount = 0;
   for (const asset of result.assets) {
-    let uri = asset.uri;
-    let identity = String(hashString(uri));
-    if (Platform.OS !== 'web') {
-      const persisted = await persistImportedAudio(uri, asset.name);
-      identity = persisted.identity;
-      uri = persisted.uri;
-    }
-    const metadata = await readAudioMetadata(uri);
-    tracks.push({ ...buildLocalTrack({ id: `imported-${identity}`, filename: asset.name,
-      uri, duration: 0, sourceKind: 'imported', addedAt: asset.lastModified || Date.now() }),
-      ...metadata, metadataVersion: hasNativeMetadata ? 1 : 0, folder: 'Imported Audio' });
+    try {
+      let uri = asset.uri;
+      let identity = String(hashString(uri));
+      const metadata = await readAudioMetadata(uri);
+      if (metadata.available === false || metadata.hasAudio === false ||
+          (Platform.OS === 'android' && metadata.hasAudio !== true && !asset.mimeType?.startsWith('audio/'))) {
+        skippedCount++;
+        continue;
+      }
+      if (Platform.OS !== 'web') {
+        const persisted = await persistImportedAudio(uri, asset.name);
+        identity = persisted.identity;
+        uri = persisted.uri;
+      }
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      tracks.push({ ...buildLocalTrack({ id: `imported-${identity}`, filename: asset.name,
+        uri, duration: 0, sourceKind: 'imported', addedAt: asset.lastModified || Date.now() }),
+        ...metadata, metadataVersion: hasNativeMetadata ? 1 : 0, folder: 'Imported Audio' });
+    } catch { skippedCount++; }
   }
-  return tracks;
+  return { tracks, skippedCount, canceled: false };
 }
 
 function folderFromUri(uri: string): string {

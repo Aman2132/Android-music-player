@@ -260,7 +260,7 @@ export default function LibraryScreen() {
               <Text style={styles.ctaTitle}>Local Android Storage</Text>
               <Text style={styles.ctaSub}>
                 {scanMessage ??
-                  'Scan MediaStore for MP3, M4A, FLAC & WAV songs or import files directly.'}
+                  'Scan audio tracks in music, WebM, and video files, or import files directly.'}
               </Text>
               <View style={styles.ctaRow}>
                 <Pressable onPress={scanDeviceMusic} style={styles.ctaPrimary}>

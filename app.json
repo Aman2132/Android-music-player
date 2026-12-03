@@ -48,7 +48,8 @@
         "expo-media-library",
         {
           "granularPermissions": [
-            "audio"
+            "audio",
+            "video"
           ]
         }
       ],

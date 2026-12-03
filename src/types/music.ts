@@ -38,6 +38,7 @@ export interface Track {
   isRecording?: boolean;
   isRingtone?: boolean;
   metadataVersion?: number;
+  mediaFingerprint?: string;
 }
 
 export interface LibrarySettings {

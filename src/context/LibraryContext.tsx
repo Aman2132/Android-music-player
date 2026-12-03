@@ -3,7 +3,7 @@ import { AppState, Platform } from 'react-native';
 import * as MediaLibrary from 'expo-media-library';
 
 import { BROWSE_GENRES, CURATED_PLAYLISTS, DEMO_TRACKS, DEVICE_COLOR_PALETTES } from '@/data/catalog';
-import { checkImportedTracks, pickAudioFilesAsync, scanDeviceAudioAsync } from '@/services/deviceLibrary';
+import { checkImportedTracks, hasDeviceMediaPermissionAsync, pickAudioFilesAsync, scanDeviceAudioAsync } from '@/services/deviceLibrary';
 import { DEFAULT_LIBRARY_SETTINGS, isTrackVisible, reconcileDeviceTracks } from '@/services/libraryRules';
 import { StorageService } from '@/services/storage';
 import type { LibrarySettings, Playlist, ScanProgress, Track } from '@/types/music';
@@ -196,7 +196,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       id: 'device',
       title: 'On-Device Audio',
       subtitle: 'Local Storage & Imported',
-      description: 'MP3, M4A, FLAC, and WAV songs scanned from your Android phone or imported.',
+      description: 'Audio tracks scanned from your phone or imported, including WebM and other video-labelled containers.',
       trackIds: localTracks.map((t) => t.id),
       isSystem: true,
       accentColor: '#0096C7',
@@ -435,9 +435,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       timer = setTimeout(() => {
         if (!active || epoch !== scanCancelEpoch.current) return;
         if (scanController.current) { refresh(); return; }
-        void MediaLibrary.getPermissionsAsync(false, ['audio']).then((permission) => {
+        void hasDeviceMediaPermissionAsync().then((granted) => {
           if (!active) return;
-          if (permission.granted) { void runScan(false); return; }
+          if (granted) { void runScan(false); return; }
           setPermissionState('denied');
           setDeviceTracks((tracks) => tracks.map((track) => ({ ...track, available: false })));
           const before = importedTracksRef.current;
@@ -464,25 +464,29 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     importBusy.current = true;
     setIsImporting(true);
     try {
-      const picked = await pickAudioFilesAsync();
+      const result = await pickAudioFilesAsync();
+      const picked = result.tracks;
+      const skippedMessage = result.skippedCount ? ` ${result.skippedCount} files were unreadable or had no identifiable audio stream.` : '';
       if (picked.length > 0) {
         const prev = importedTracksRef.current;
+        const existingIds = new Set(prev.map((track) => track.id));
         const existingUris = new Set(
           prev
             .map((t) => (typeof t.audioSource === 'object' ? t.audioSource.uri : ''))
             .filter(Boolean),
         );
         const fresh = picked.filter(
-          (p) => typeof p.audioSource === 'object' && !existingUris.has(p.audioSource.uri ?? ''),
+          (p) => typeof p.audioSource === 'object' && !existingIds.has(p.id) && !existingUris.has(p.audioSource.uri ?? ''),
         );
         const next = [...fresh, ...prev];
         importedTracksRef.current = next;
         setImportedTracks(next);
         await StorageService.setImportedTracks(next);
         setScanMessage(
-          `Imported ${fresh.length} new audio ${fresh.length === 1 ? 'file' : 'files'} into library.`,
+          `Imported ${fresh.length} new audio ${fresh.length === 1 ? 'file' : 'files'} into library.${skippedMessage}`,
         );
       }
+      else if (!result.canceled) setScanMessage(`No audio files imported.${skippedMessage}`);
       return picked;
     } catch (error) {
       setScanMessage(error instanceof Error ? error.message : 'Unable to import audio files.');
