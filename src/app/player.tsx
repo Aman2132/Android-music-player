@@ -22,6 +22,7 @@ import { TrackActionSheet } from '@/components/TrackActionSheet';
 import { Visualizer } from '@/components/Visualizer';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
+import { useRiff } from '@/context/RiffContext';
 import { Colors, Radii, Spacing, formatDuration, hexToRgba } from '@/theme/tokens';
 
 export default function NowPlayingScreen() {
@@ -29,6 +30,7 @@ export default function NowPlayingScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { isLiked, toggleLike } = useLibrary();
+  const { status: riffStatus, available: riffAvailable } = useRiff();
   const {
     currentTrack,
     sourceLabel,
@@ -122,6 +124,14 @@ export default function NowPlayingScreen() {
             </Text>
           </View>
 
+          {riffAvailable && <Pressable
+            onPress={() => router.push('/library-settings')}
+            style={styles.topBtn}
+            accessibilityLabel={`Riff voice settings. ${riffStatus.message}`}
+          >
+            <Ionicons name={riffStatus.phase === 'listening' ? 'mic' : 'mic-outline'} size={22}
+              color={['armed', 'listening'].includes(riffStatus.phase) ? Colors.accent : Colors.textSecondary} />
+          </Pressable>}
           <Pressable
             onPress={() => setShowActions(true)}
             hitSlop={12}
@@ -270,7 +280,7 @@ export default function NowPlayingScreen() {
           </Pressable>
 
           <Pressable
-            onPress={playPrevious}
+            onPress={() => playPrevious()}
             hitSlop={10}
             style={styles.skipControl}
             accessibilityLabel="Previous track"

@@ -1,0 +1,3 @@
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
