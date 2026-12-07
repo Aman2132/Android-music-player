@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MiniPlayer } from '@/components/MiniPlayer';
 import { Colors, TAB_BAR_HEIGHT } from '@/theme/tokens';
 
-type TabRouteName = 'index' | 'search' | 'library';
+type TabRouteName = 'index' | 'all' | 'device' | 'favorites' | 'library';
 
 const TAB_META: Record<
   TabRouteName,
@@ -18,12 +18,18 @@ const TAB_META: Record<
     inactiveIcon: keyof typeof Ionicons.glyphMap;
   }
 > = {
-  index: { label: 'Home', activeIcon: 'home', inactiveIcon: 'home-outline' },
-  search: { label: 'Search', activeIcon: 'search', inactiveIcon: 'search-outline' },
+  index: { label: 'Featured', activeIcon: 'sparkles', inactiveIcon: 'sparkles-outline' },
+  all: { label: 'All', activeIcon: 'musical-notes', inactiveIcon: 'musical-notes-outline' },
+  device: {
+    label: 'On Device',
+    activeIcon: 'phone-portrait',
+    inactiveIcon: 'phone-portrait-outline',
+  },
+  favorites: { label: 'Favorites', activeIcon: 'heart', inactiveIcon: 'heart-outline' },
   library: {
-    label: 'Your Library',
-    activeIcon: 'library',
-    inactiveIcon: 'library-outline',
+    label: 'Library',
+    activeIcon: 'albums',
+    inactiveIcon: 'albums-outline',
   },
 };
 
@@ -56,7 +62,7 @@ function CustomTabBarWithMiniPlayer({
           const meta = TAB_META[route.name as TabRouteName];
           if (!meta) return null;
           const focused = state.index === idx;
-          const color = focused ? Colors.textPrimary : Colors.textMuted;
+          const color = focused ? Colors.accent : Colors.textMuted;
 
           const onPress = () => {
             const event = emitter.emit({
@@ -80,10 +86,15 @@ function CustomTabBarWithMiniPlayer({
             >
               <Ionicons
                 name={focused ? meta.activeIcon : meta.inactiveIcon}
-                size={22}
+                size={21}
                 color={color}
               />
-              <Text style={[styles.tabLabel, { color }]}>{meta.label}</Text>
+              <Text
+                style={[styles.tabLabel, { color: focused ? Colors.textPrimary : Colors.textMuted }]}
+                numberOfLines={1}
+              >
+                {meta.label}
+              </Text>
             </Pressable>
           );
         })}
@@ -100,9 +111,11 @@ export default function TabLayout() {
         headerShown: false,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="search" options={{ title: 'Search' }} />
-      <Tabs.Screen name="library" options={{ title: 'Your Library' }} />
+      <Tabs.Screen name="index" options={{ title: 'Featured' }} />
+      <Tabs.Screen name="all" options={{ title: 'All' }} />
+      <Tabs.Screen name="device" options={{ title: 'On Device' }} />
+      <Tabs.Screen name="favorites" options={{ title: 'Favorites' }} />
+      <Tabs.Screen name="library" options={{ title: 'Library' }} />
     </Tabs>
   );
 }
@@ -132,9 +145,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
+    paddingHorizontal: 2,
   },
   tabLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600',
   },
 });

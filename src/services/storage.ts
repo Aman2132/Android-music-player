@@ -92,19 +92,19 @@ export const StorageService = {
   setLibrarySettings: (settings: LibrarySettings) => writeJson(KEYS.LIBRARY_SETTINGS, settings),
   getPlaybackSession: () => readLibraryFile<PlaybackSession | null>('playback-session.json', KEYS.PLAYER_SESSION, null),
   setPlaybackSession: (session: PlaybackSession | null) => writeLibraryFile('playback-session.json', KEYS.PLAYER_SESSION, session),
-  getLikedIds: () => readJson<string[]>(KEYS.LIKED_IDS, ['demo-1', 'demo-4', 'demo-8']),
+  getLikedIds: () => readJson<string[]>(KEYS.LIKED_IDS, []),
   setLikedIds: (ids: string[]) => writeJson(KEYS.LIKED_IDS, ids),
 
   getCustomPlaylists: () => readJson<Playlist[]>(KEYS.CUSTOM_PLAYLISTS, []),
   setCustomPlaylists: (playlists: Playlist[]) => writeJson(KEYS.CUSTOM_PLAYLISTS, playlists),
 
-  getRecentlyPlayed: () => readJson<string[]>(KEYS.RECENTLY_PLAYED, ['demo-1', 'demo-2', 'demo-4', 'demo-8']),
+  getRecentlyPlayed: () => readJson<string[]>(KEYS.RECENTLY_PLAYED, []),
   setRecentlyPlayed: (ids: string[]) => writeJson(KEYS.RECENTLY_PLAYED, ids),
 
   getImportedTracks: () => readLibraryFile<Track[]>('imported-tracks.json', KEYS.IMPORTED_TRACKS, []),
   setImportedTracks: (tracks: Track[]) => writeLibraryFile('imported-tracks.json', KEYS.IMPORTED_TRACKS, tracks),
 
-  getRecentSearches: () => readJson<string[]>(KEYS.RECENT_SEARCHES, ['Midnight Autobahn', 'Synthwave', 'Velvet Rain']),
+  getRecentSearches: () => readJson<string[]>(KEYS.RECENT_SEARCHES, []),
   setRecentSearches: (terms: string[]) => writeJson(KEYS.RECENT_SEARCHES, terms),
 
   getPlayerPrefs: () => readJson<PlayerPrefs>(KEYS.PLAYER_PREFS, DEFAULT_PREFS),

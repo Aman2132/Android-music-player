@@ -46,6 +46,8 @@ interface PlayerContextValue {
   playNextInQueue: (track: Track) => void;
   removeFromQueue: (index: number) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
+  replaceUpcomingQueue: (upcomingTracks: Track[]) => void;
+  setCustomQueue: (tracks: Track[], startPlaying?: boolean, label?: string) => void;
   clearUpcomingQueue: () => void;
   setPlaybackRate: (rate: number) => void;
   setVolume: (volume: number) => void;
@@ -128,8 +130,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         try {
           player.replace(track.audioSource);
           player.pause();
-          player.setActiveForLockScreen(true, { title: track.title, artist: track.artist, albumTitle: track.album,
-            artworkUrl: typeof track.artwork === 'string' ? track.artwork : undefined });
+          player.setActiveForLockScreen(
+            true,
+            {
+              title: track.title,
+              artist: track.artist,
+              albumTitle: track.album,
+              artworkUrl: typeof track.artwork === 'string' ? track.artwork : undefined,
+            },
+            {
+              showNextTrack: true,
+              showPreviousTrack: true,
+            },
+          );
           setHasActivatedTrack(true);
         } catch { pendingSeekRef.current = null; }
       }
@@ -269,12 +282,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (playbackRate !== 1.0) {
           player.setPlaybackRate(playbackRate);
         }
-        player.setActiveForLockScreen(true, {
-          title: track.title,
-          artist: track.artist,
-          albumTitle: track.album,
-          artworkUrl: typeof track.artwork === 'string' ? track.artwork : undefined,
-        });
+        player.setActiveForLockScreen(
+          true,
+          {
+            title: track.title,
+            artist: track.artist,
+            albumTitle: track.album,
+            artworkUrl: typeof track.artwork === 'string' ? track.artwork : undefined,
+          },
+          {
+            showNextTrack: true,
+            showPreviousTrack: true,
+          },
+        );
         player.play();
       } catch {
         try {
@@ -404,7 +424,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const seekTo = useCallback(
     (seconds: number) => {
-      const clamped = Math.max(0, seconds);
+      const finite = Number.isFinite(seconds) ? seconds : 0;
+      const clamped = finite < 0.05 ? 0 : Math.max(0, finite);
       player.seekTo(clamped).catch(() => {});
     },
     [player],
@@ -497,10 +518,55 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const copy = [...prev];
         const [moved] = copy.splice(fromIndex, 1);
         copy.splice(toIndex, 0, moved);
+        if (!shuffle) {
+          unshuffledQueueRef.current = copy;
+        }
         return copy;
       });
     },
-    [queue.length, currentIndex],
+    [queue.length, currentIndex, shuffle],
+  );
+
+  const replaceUpcomingQueue = useCallback(
+    (upcomingTracks: Track[]) => {
+      const availableUpcoming = upcomingTracks.filter((track) => track.available !== false);
+      setQueue((prev) => {
+        if (!hasActivatedTrack || prev.length === 0) {
+          unshuffledQueueRef.current = availableUpcoming;
+          setCurrentIndex(0);
+          return availableUpcoming;
+        }
+        const head = prev.slice(0, currentIndex + 1);
+        const nextQueue = [...head, ...availableUpcoming];
+        if (!shuffle) {
+          unshuffledQueueRef.current = nextQueue;
+        }
+        return nextQueue;
+      });
+    },
+    [hasActivatedTrack, currentIndex, shuffle],
+  );
+
+  const setCustomQueue = useCallback(
+    (tracks: Track[], startPlaying = true, label?: string) => {
+      const available = tracks.filter((track) => track.available !== false);
+      if (available.length === 0) return;
+      triggerHaptic();
+      if (shuffle) {
+        setShuffle(false);
+        persistPrefs({ shuffle: false });
+      }
+      if (startPlaying || !hasActivatedTrack || queue.length === 0) {
+        unshuffledQueueRef.current = available;
+        setQueue(available);
+        setCurrentIndex(0);
+        if (label) setSourceLabel(label);
+        loadAndPlay(available[0]);
+      } else {
+        replaceUpcomingQueue(available);
+      }
+    },
+    [shuffle, persistPrefs, hasActivatedTrack, queue.length, loadAndPlay, replaceUpcomingQueue],
   );
 
   const clearUpcomingQueue = useCallback(() => {
@@ -657,6 +723,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       playNextInQueue,
       removeFromQueue,
       moveQueueItem,
+      replaceUpcomingQueue,
+      setCustomQueue,
       clearUpcomingQueue,
       setPlaybackRate,
       setVolume,
@@ -693,6 +761,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       playNextInQueue,
       removeFromQueue,
       moveQueueItem,
+      replaceUpcomingQueue,
+      setCustomQueue,
       clearUpcomingQueue,
       setPlaybackRate,
       setVolume,

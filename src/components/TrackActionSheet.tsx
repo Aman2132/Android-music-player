@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Artwork } from '@/components/Artwork';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
+import { normalizeFolderPath } from '@/services/libraryRules';
 import { Colors, Radii, Spacing, formatDuration } from '@/theme/tokens';
 import type { Track } from '@/types/music';
 
@@ -104,8 +105,8 @@ export function TrackActionSheet({
               <Text style={styles.trackSub} numberOfLines={1}>
                 {track.artist} • {track.album}
               </Text>
-              <Text style={styles.trackMeta}>
-                {track.genre}
+              <Text style={styles.trackMeta} numberOfLines={1}>
+                {track.folder ? `${normalizeFolderPath(track.folder)}` : track.genre}
                 {track.duration > 0 ? ` • ${formatDuration(track.duration)}` : ''}
                 {track.bpm ? ` • ${track.bpm} BPM` : ''}
               </Text>

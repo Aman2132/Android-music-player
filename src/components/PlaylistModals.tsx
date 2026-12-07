@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -11,8 +11,9 @@ import {
 } from 'react-native';
 
 import { Artwork } from '@/components/Artwork';
+import { TopSearchBar } from '@/components/TopSearchBar';
 import { useLibrary } from '@/context/LibraryContext';
-import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { Colors, Radii, Spacing, formatDuration } from '@/theme/tokens';
 import type { Track } from '@/types/music';
 
 interface CreatePlaylistModalProps {
@@ -113,7 +114,7 @@ export function PlaylistPickerSheet({
   visible,
   onClose,
 }: PlaylistPickerSheetProps) {
-  const { customPlaylists, createPlaylist, addTrackToPlaylist } = useLibrary();
+  const { customPlaylists, createPlaylist, toggleTrackInPlaylist } = useLibrary();
   const [showCreate, setShowCreate] = useState(false);
 
   if (!track) return null;
@@ -125,13 +126,18 @@ export function PlaylistPickerSheet({
           <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
             <View style={styles.handle} />
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Add to Playlist</Text>
+              <View style={styles.headerMetaCol}>
+                <Text style={styles.sheetTitle}>Add to Playlist</Text>
+                <Text style={styles.sheetSub} numberOfLines={1}>
+                  {track.title}
+                </Text>
+              </View>
               <Pressable
                 onPress={() => setShowCreate(true)}
                 style={styles.newPlBtn}
               >
                 <Ionicons name="add" size={18} color="#0A0A0D" />
-                <Text style={styles.newPlText}>New Playlist</Text>
+                <Text style={styles.newPlText}>New</Text>
               </Pressable>
             </View>
 
@@ -140,7 +146,7 @@ export function PlaylistPickerSheet({
                 <View style={styles.emptyCard}>
                   <Ionicons name="albums-outline" size={30} color={Colors.textMuted} />
                   <Text style={styles.emptyText}>
-                    You haven&apos;t created a custom playlist yet. Tap &quot;New Playlist&quot; above!
+                    You haven&apos;t created a playlist yet. Tap &quot;New&quot; above!
                   </Text>
                 </View>
               ) : (
@@ -149,12 +155,10 @@ export function PlaylistPickerSheet({
                   return (
                     <Pressable
                       key={pl.id}
-                      onPress={() => {
-                        addTrackToPlaylist(pl.id, track.id);
-                        onClose();
-                      }}
+                      onPress={() => toggleTrackInPlaylist(pl.id, track.id)}
                       style={({ pressed }) => [
                         styles.plRow,
+                        alreadyIn && styles.plRowSelected,
                         pressed && { backgroundColor: 'rgba(255,255,255,0.06)' },
                       ]}
                     >
@@ -171,12 +175,12 @@ export function PlaylistPickerSheet({
                           {pl.title}
                         </Text>
                         <Text style={styles.plCount}>
-                          {pl.trackIds.length} {pl.trackIds.length === 1 ? 'track' : 'tracks'}
+                          {pl.trackIds.length} {pl.trackIds.length === 1 ? 'song' : 'songs'}
                         </Text>
                       </View>
                       <Ionicons
                         name={alreadyIn ? 'checkmark-circle' : 'add-circle-outline'}
-                        size={22}
+                        size={24}
                         color={alreadyIn ? Colors.accent : Colors.textSecondary}
                       />
                     </Pressable>
@@ -184,6 +188,12 @@ export function PlaylistPickerSheet({
                 })
               )}
             </ScrollView>
+
+            <View style={styles.sheetFooter}>
+              <Pressable onPress={onClose} style={styles.doneBtn}>
+                <Text style={styles.doneBtnText}>Done</Text>
+              </Pressable>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -193,10 +203,124 @@ export function PlaylistPickerSheet({
         onClose={() => setShowCreate(false)}
         onSubmit={(name) => {
           createPlaylist(name, track.id);
-          onClose();
         }}
       />
     </>
+  );
+}
+
+interface AddSongsToPlaylistSheetProps {
+  playlistId: string;
+  visible: boolean;
+  onClose: () => void;
+}
+
+export function AddSongsToPlaylistSheet({
+  playlistId,
+  visible,
+  onClose,
+}: AddSongsToPlaylistSheetProps) {
+  const { allTracks, getPlaylistById, toggleTrackInPlaylist } = useLibrary();
+  const [query, setQuery] = useState('');
+
+  const playlist = getPlaylistById(playlistId);
+  const selectedIds = useMemo(
+    () => new Set(playlist?.trackIds ?? []),
+    [playlist?.trackIds],
+  );
+
+  const filteredTracks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return allTracks;
+    return allTracks.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.album.toLowerCase().includes(q),
+    );
+  }, [allTracks, query]);
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.bottomBackdrop} onPress={onClose}>
+        <Pressable style={[styles.sheet, styles.tallSheet]} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.handle} />
+          <View style={styles.sheetHeader}>
+            <View style={styles.headerMetaCol}>
+              <Text style={styles.sheetTitle}>Add Songs</Text>
+              <Text style={styles.sheetSub} numberOfLines={1}>
+                {playlist?.title ?? 'Playlist'} • {selectedIds.size} selected
+              </Text>
+            </View>
+            <Pressable onPress={onClose} style={styles.newPlBtn}>
+              <Text style={styles.newPlText}>Done</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.searchWrap}>
+            <TopSearchBar
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search your songs..."
+              resultCount={filteredTracks.length}
+            />
+          </View>
+
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.listContent}
+          >
+            {filteredTracks.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="musical-notes-outline" size={30} color={Colors.textMuted} />
+                <Text style={styles.emptyText}>
+                  {allTracks.length === 0
+                    ? 'No songs in your library yet. Scan or import audio files first.'
+                    : 'No songs match your search.'}
+                </Text>
+              </View>
+            ) : (
+              filteredTracks.map((item) => {
+                const inPlaylist = selectedIds.has(item.id);
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => toggleTrackInPlaylist(playlistId, item.id)}
+                    style={({ pressed }) => [
+                      styles.plRow,
+                      inPlaylist && styles.plRowSelected,
+                      pressed && { backgroundColor: 'rgba(255,255,255,0.06)' },
+                    ]}
+                  >
+                    <Artwork
+                      source={item.artwork}
+                      size={44}
+                      borderRadius={8}
+                      primaryColor={item.primaryColor}
+                      secondaryColor={item.secondaryColor}
+                    />
+                    <View style={styles.plMeta}>
+                      <Text style={styles.plName} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.plCount} numberOfLines={1}>
+                        {item.artist}
+                        {item.duration > 0 ? ` • ${formatDuration(item.duration)}` : ''}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={inPlaylist ? 'checkmark-circle' : 'add-circle-outline'}
+                      size={24}
+                      color={inPlaylist ? Colors.accent : Colors.textSecondary}
+                    />
+                  </Pressable>
+                );
+              })
+            )}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -269,13 +393,17 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    maxHeight: '72%',
+    maxHeight: '75%',
     backgroundColor: Colors.surface,
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     borderTopWidth: 1,
     borderColor: Colors.borderStrong,
     paddingTop: 10,
+  },
+  tallSheet: {
+    height: '82%',
+    maxHeight: '85%',
   },
   handle: {
     width: 40,
@@ -293,16 +421,30 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
+    gap: 12,
+  },
+  headerMetaCol: {
+    flex: 1,
+    minWidth: 0,
   },
   sheetTitle: {
     color: Colors.textPrimary,
     fontSize: 18,
     fontWeight: '800',
   },
+  sheetSub: {
+    color: Colors.textSecondary,
+    fontSize: 12.5,
+    marginTop: 2,
+  },
+  searchWrap: {
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
   newPlBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     backgroundColor: Colors.accent,
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -311,11 +453,11 @@ const styles = StyleSheet.create({
   newPlText: {
     color: '#0A0A0D',
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   listContent: {
     padding: Spacing.lg,
-    paddingBottom: 32,
+    paddingBottom: 24,
     gap: 10,
   },
   emptyCard: {
@@ -339,9 +481,16 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: Radii.md,
     backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  plRowSelected: {
+    backgroundColor: 'rgba(30, 215, 96, 0.1)',
+    borderColor: 'rgba(30, 215, 96, 0.35)',
   },
   plMeta: {
     flex: 1,
+    minWidth: 0,
   },
   plName: {
     color: Colors.textPrimary,
@@ -352,5 +501,21 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     fontSize: 12.5,
     marginTop: 2,
+  },
+  sheetFooter: {
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: 22,
+    paddingTop: 6,
+  },
+  doneBtn: {
+    backgroundColor: Colors.surfaceHighlight,
+    paddingVertical: 13,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+  },
+  doneBtnText: {
+    color: Colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

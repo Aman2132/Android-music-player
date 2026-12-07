@@ -3,9 +3,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   ActivityIndicator,
-  FlatList,
+  Alert,
   Pressable,
   StyleSheet,
   Text,
@@ -15,10 +14,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Artwork } from '@/components/Artwork';
 import { MiniPlayer } from '@/components/MiniPlayer';
-import { CreatePlaylistModal, PlaylistPickerSheet } from '@/components/PlaylistModals';
-import { TrackActionSheet } from '@/components/TrackActionSheet';
-import { TrackRow } from '@/components/TrackRow';
+import {
+  AddSongsToPlaylistSheet,
+  CreatePlaylistModal,
+  PlaylistPickerSheet,
+} from '@/components/PlaylistModals';
+import { QueueModeToggleButton, QueueModeTrackList } from '@/components/QueueModeTrackList';
 import { ScanStatus } from '@/components/ScanStatus';
+import { TopSearchBar } from '@/components/TopSearchBar';
+import { TrackActionSheet } from '@/components/TrackActionSheet';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
 import { Colors, Radii, Spacing, formatTotalMinutes, hexToRgba } from '@/theme/tokens';
@@ -50,15 +54,29 @@ export default function PlaylistDetailScreen() {
     toggleShuffle,
   } = usePlayer();
 
+  const [query, setQuery] = useState('');
+  const [queueMode, setQueueMode] = useState(false);
   const [actionTrack, setActionTrack] = useState<Track | null>(null);
   const [pickerTrack, setPickerTrack] = useState<Track | null>(null);
   const [showRename, setShowRename] = useState(false);
+  const [showAddSongs, setShowAddSongs] = useState(false);
 
   const playlist = id ? getPlaylistById(id) : undefined;
   const tracks = useMemo(
     () => (playlist ? getPlaylistTracks(playlist) : []),
     [playlist, getPlaylistTracks],
   );
+
+  const filteredTracks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return tracks;
+    return tracks.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.album.toLowerCase().includes(q),
+    );
+  }, [tracks, query]);
 
   if (!playlist) {
     return (
@@ -73,15 +91,16 @@ export default function PlaylistDetailScreen() {
 
   const totalSeconds = tracks.reduce((acc, t) => acc + (t.duration || 0), 0);
   const isCustom = !playlist.isSystem && playlist.id.startsWith('pl-');
+  const isFolder = playlist.id.startsWith('folder:');
   const isPlayingFromThis =
     Boolean(currentTrack) && tracks.some((t) => t.id === currentTrack?.id);
 
   const handleMainPlay = () => {
-    if (tracks.length === 0) return;
-    if (isPlayingFromThis) {
+    if (filteredTracks.length === 0) return;
+    if (isPlayingFromThis && !query.trim()) {
       togglePlayPause();
     } else {
-      playList(tracks, 0, playlist.title, false);
+      playList(filteredTracks, 0, playlist.title, false);
     }
   };
 
@@ -108,7 +127,9 @@ export default function PlaylistDetailScreen() {
       ? 'heart'
       : playlist.id === 'device'
         ? 'phone-portrait-outline'
-        : 'musical-notes';
+        : isFolder
+          ? 'folder'
+          : 'musical-notes';
 
   return (
     <View style={styles.root}>
@@ -132,123 +153,196 @@ export default function PlaylistDetailScreen() {
           <Ionicons name="chevron-back" size={22} color={Colors.textPrimary} />
         </Pressable>
 
-        {isCustom && (
-          <View style={styles.customActions}>
-            <Pressable
-              onPress={() => setShowRename(true)}
-              style={styles.navCircle}
-              accessibilityLabel="Rename playlist"
-            >
-              <Ionicons name="pencil-outline" size={18} color={Colors.textPrimary} />
-            </Pressable>
-            <Pressable
-              onPress={handleDeletePlaylist}
-              style={styles.navCircle}
-              accessibilityLabel="Delete playlist"
-            >
-              <Ionicons name="trash-outline" size={18} color={Colors.danger} />
-            </Pressable>
-          </View>
-        )}
+        <View style={styles.topRightActions}>
+          {isCustom && (
+            <>
+              <Pressable
+                onPress={() => setShowAddSongs(true)}
+                style={styles.addSongsTopBtn}
+                accessibilityLabel="Add songs to playlist"
+              >
+                <Ionicons name="add" size={16} color="#0A0A0D" />
+                <Text style={styles.addSongsTopText}>Add Songs</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setShowRename(true)}
+                style={styles.navCircle}
+                accessibilityLabel="Rename playlist"
+              >
+                <Ionicons name="pencil-outline" size={18} color={Colors.textPrimary} />
+              </Pressable>
+              <Pressable
+                onPress={handleDeletePlaylist}
+                style={styles.navCircle}
+                accessibilityLabel="Delete playlist"
+              >
+                <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+              </Pressable>
+            </>
+          )}
+        </View>
       </View>
 
-      <FlatList
-        data={tracks}
-        keyExtractor={(track, index) => `${track.id}-${index}`}
-        initialNumToRender={16}
-        renderItem={({ item: track, index }) => <TrackRow track={track} index={index} showIndex
-          onPress={() => playTrack(track, tracks, playlist.title)} onMorePress={setActionTrack} />}
-        showsVerticalScrollIndicator={false}
+      <QueueModeTrackList
+        tracks={filteredTracks}
+        sourceLabel={playlist.title}
+        queueMode={queueMode}
+        onQueueModeChange={setQueueMode}
+        onPlayTrack={(track, list) => playTrack(track, list, playlist.title)}
+        onMorePress={setActionTrack}
+        showIndex
         contentContainerStyle={styles.scrollContent}
-        ListHeaderComponent={<>
-        {/* Hero Artwork & Info */}
-        <View style={styles.hero}>
-          <View style={styles.artworkShadow}>
-            <Artwork
-              source={playlist.coverArtwork ?? tracks[0]?.artwork ?? null}
-              size={200}
-              borderRadius={16}
-              primaryColor={playlist.accentColor}
-              secondaryColor={playlist.secondaryColor}
-              iconName={iconName}
-            />
-          </View>
+        ListHeaderComponent={
+          <>
+            {/* Hero Artwork & Info */}
+            <View style={styles.hero}>
+              <View style={styles.artworkShadow}>
+                <Artwork
+                  source={playlist.coverArtwork ?? tracks[0]?.artwork ?? null}
+                  size={180}
+                  borderRadius={16}
+                  primaryColor={playlist.accentColor}
+                  secondaryColor={playlist.secondaryColor}
+                  iconName={iconName}
+                />
+              </View>
 
-          <Text style={styles.title}>{playlist.title}</Text>
-          <Text style={styles.description}>{playlist.description}</Text>
+              <Text style={styles.title}>{playlist.title}</Text>
+              <Text style={styles.description}>{playlist.description}</Text>
 
-          <Text style={styles.metaStats}>
-            {playlist.subtitle} • {tracks.length}{' '}
-            {tracks.length === 1 ? 'song' : 'songs'}
-            {totalSeconds > 0 ? ` • ${formatTotalMinutes(totalSeconds)}` : ''}
-          </Text>
-        </View>
+              <Text style={styles.metaStats}>
+                {playlist.subtitle} • {tracks.length}{' '}
+                {tracks.length === 1 ? 'song' : 'songs'}
+                {totalSeconds > 0 ? ` • ${formatTotalMinutes(totalSeconds)}` : ''}
+              </Text>
+            </View>
 
-        {/* Transport Action Bar */}
-        <View style={styles.actionBar}>
-          <View style={styles.leftActions}>
-            {playlist.id === 'device' && (
-              <>
-                <Pressable disabled={isScanning || !isHydrated} onPress={scanDeviceMusic} style={styles.pillBtn}>
-                  {isScanning ? <ActivityIndicator size="small" color={Colors.accent} /> : <Ionicons name="scan-outline" size={16} color={Colors.textPrimary} />}
-                  <Text style={styles.pillBtnText}>{isScanning ? 'Scanning…' : 'Scan'}</Text>
-                </Pressable>
-                <Pressable disabled={isImporting || !isHydrated} onPress={importAudioFiles} style={styles.pillBtn}>
-                  <Ionicons name="folder-open-outline" size={16} color={Colors.textPrimary} />
-                  <Text style={styles.pillBtnText}>{isImporting ? 'Importing…' : 'Import'}</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-
-          <View style={styles.rightActions}>
-            <Pressable
-              onPress={() => {
-                if (tracks.length > 0) {
-                  playList(tracks, 0, playlist.title, true);
-                } else {
-                  toggleShuffle();
-                }
-              }}
-              style={styles.shuffleBtn}
-              accessibilityLabel="Shuffle play"
-            >
-              <Ionicons
-                name="shuffle"
-                size={24}
-                color={shuffle ? Colors.accent : Colors.textSecondary}
+            <View style={styles.searchWrap}>
+              <TopSearchBar
+                value={query}
+                onChangeText={setQuery}
+                placeholder={`Search in ${playlist.title}...`}
+                resultCount={filteredTracks.length}
               />
-            </Pressable>
+            </View>
 
-            <Pressable
-              onPress={handleMainPlay}
-              style={({ pressed }) => [
-                styles.playFab,
-                tracks.length === 0 && { opacity: 0.4 },
-                pressed && { transform: [{ scale: 0.95 }] },
-              ]}
-            >
-              <Ionicons
-                name={isPlayingFromThis && isPlaying ? 'pause' : 'play'}
-                size={26}
-                color="#0A0A0D"
-                style={!(isPlayingFromThis && isPlaying) ? { marginLeft: 2 } : undefined}
-              />
-            </Pressable>
-          </View>
-        </View>
+            {/* Transport Action Bar */}
+            <View style={styles.actionBar}>
+              <View style={styles.leftActions}>
+                {playlist.id === 'device' && (
+                  <>
+                    <Pressable
+                      disabled={isScanning || !isHydrated}
+                      onPress={scanDeviceMusic}
+                      style={styles.pillBtn}
+                    >
+                      {isScanning ? (
+                        <ActivityIndicator size="small" color={Colors.accent} />
+                      ) : (
+                        <Ionicons name="scan-outline" size={15} color={Colors.textPrimary} />
+                      )}
+                      <Text style={styles.pillBtnText}>
+                        {isScanning ? 'Scanning…' : 'Scan'}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      disabled={isImporting || !isHydrated}
+                      onPress={importAudioFiles}
+                      style={styles.pillBtn}
+                    >
+                      <Ionicons name="folder-open-outline" size={15} color={Colors.textPrimary} />
+                      <Text style={styles.pillBtnText}>
+                        {isImporting ? 'Importing…' : 'Import'}
+                      </Text>
+                    </Pressable>
+                  </>
+                )}
 
-        {(playlist.id === 'device' || playlist.id.startsWith('folder:')) && <ScanStatus />}
-        </>}
+                {isCustom && (
+                  <Pressable
+                    onPress={() => setShowAddSongs(true)}
+                    style={styles.pillBtn}
+                  >
+                    <Ionicons name="add-circle-outline" size={15} color={Colors.accent} />
+                    <Text style={styles.pillBtnText}>Add Songs</Text>
+                  </Pressable>
+                )}
+
+                <QueueModeToggleButton
+                  active={queueMode}
+                  onToggle={() => setQueueMode((v) => !v)}
+                  compact
+                />
+              </View>
+
+              <View style={styles.rightActions}>
+                <Pressable
+                  onPress={() => {
+                    if (filteredTracks.length > 0) {
+                      playList(filteredTracks, 0, playlist.title, true);
+                    } else {
+                      toggleShuffle();
+                    }
+                  }}
+                  style={styles.shuffleBtn}
+                  accessibilityLabel="Shuffle play"
+                >
+                  <Ionicons
+                    name="shuffle"
+                    size={22}
+                    color={shuffle ? Colors.accent : Colors.textSecondary}
+                  />
+                </Pressable>
+
+                <Pressable
+                  onPress={handleMainPlay}
+                  style={({ pressed }) => [
+                    styles.playFab,
+                    filteredTracks.length === 0 && { opacity: 0.4 },
+                    pressed && { transform: [{ scale: 0.95 }] },
+                  ]}
+                >
+                  <Ionicons
+                    name={isPlayingFromThis && isPlaying ? 'pause' : 'play'}
+                    size={24}
+                    color="#0A0A0D"
+                    style={!(isPlayingFromThis && isPlaying) ? { marginLeft: 2 } : undefined}
+                  />
+                </Pressable>
+              </View>
+            </View>
+
+            {(playlist.id === 'device' || isFolder) && <ScanStatus />}
+          </>
+        }
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <Ionicons name="musical-notes-outline" size={34} color={Colors.textMuted} />
-            <Text style={styles.emptyTitle}>Nothing here yet</Text>
-            <Text style={styles.emptySub}>
-              {playlist.id === 'device'
-                ? 'Tap Scan or Import above to load audio files from your Android phone.'
-                : 'Add tracks using the "..." menu on any song in Home or Search.'}
+            <Ionicons
+              name={query.trim() ? 'search-outline' : 'musical-notes-outline'}
+              size={34}
+              color={Colors.textMuted}
+            />
+            <Text style={styles.emptyTitle}>
+              {query.trim() ? `No matches for "${query.trim()}"` : 'Nothing here yet'}
             </Text>
+            <Text style={styles.emptySub}>
+              {query.trim()
+                ? 'Try a different song title or artist in this list.'
+                : playlist.id === 'device'
+                  ? 'Tap Scan or Import above to load audio files from your Android phone.'
+                  : isCustom
+                    ? 'Tap "Add Songs" to pick tracks from your library for this playlist.'
+                    : 'Add tracks using the menu on any song.'}
+            </Text>
+            {isCustom && !query.trim() && (
+              <Pressable
+                onPress={() => setShowAddSongs(true)}
+                style={styles.emptyAddBtn}
+              >
+                <Ionicons name="add" size={16} color="#0A0A0D" />
+                <Text style={styles.emptyAddText}>Add Songs</Text>
+              </Pressable>
+            )}
           </View>
         }
       />
@@ -275,6 +369,14 @@ export default function PlaylistDetailScreen() {
         visible={Boolean(pickerTrack)}
         onClose={() => setPickerTrack(null)}
       />
+
+      {isCustom && (
+        <AddSongsToPlaylistSheet
+          playlistId={playlist.id}
+          visible={showAddSongs}
+          onClose={() => setShowAddSongs(false)}
+        />
+      )}
 
       <CreatePlaylistModal
         visible={showRename}
@@ -331,9 +433,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  customActions: {
+  topRightActions: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
+  },
+  addSongsTopBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.accent,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radii.pill,
+  },
+  addSongsTopText: {
+    color: '#0A0A0D',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   scrollContent: {
     paddingBottom: 28,
@@ -342,7 +459,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.xl,
     paddingTop: 8,
-    gap: 10,
+    gap: 8,
   },
   artworkShadow: {
     shadowColor: '#000',
@@ -350,43 +467,50 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.55,
     shadowRadius: 24,
     elevation: 16,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   title: {
     color: Colors.textPrimary,
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '800',
     letterSpacing: -0.5,
     textAlign: 'center',
   },
   description: {
     color: Colors.textSecondary,
-    fontSize: 13.5,
+    fontSize: 13,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 18,
   },
   metaStats: {
     color: Colors.textMuted,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
+  },
+  searchWrap: {
+    paddingTop: 14,
   },
   actionBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: 18,
+    paddingVertical: 14,
+    gap: 8,
   },
   leftActions: {
+    flex: 1,
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 8,
   },
   pillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: Radii.pill,
     backgroundColor: 'rgba(255,255,255,0.09)',
     borderWidth: 1,
@@ -394,24 +518,24 @@ const styles = StyleSheet.create({
   },
   pillBtnText: {
     color: Colors.textPrimary,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
   },
   rightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 12,
   },
   shuffleBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
   playFab: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: Colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -420,9 +544,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 12,
     elevation: 8,
-  },
-  list: {
-    gap: 2,
   },
   emptyBox: {
     marginHorizontal: Spacing.lg,
@@ -444,5 +565,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,
+  },
+  emptyAddBtn: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.accent,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: Radii.pill,
+  },
+  emptyAddText: {
+    color: '#0A0A0D',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

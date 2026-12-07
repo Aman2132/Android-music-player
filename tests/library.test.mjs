@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_LIBRARY_SETTINGS, isTrackVisible, reconcileDeviceTracks } from '../src/services/libraryRules.ts';
+import {
+  DEFAULT_LIBRARY_SETTINGS,
+  getFolderDisplayName,
+  groupTracksByFolder,
+  isTrackVisible,
+  normalizeFolderPath,
+  reconcileDeviceTracks,
+} from '../src/services/libraryRules.ts';
 import { resolvePlaybackSession } from '../src/services/playbackSession.ts';
 
 const track = (id, extras = {}) => ({ id, sourceKind: 'device', folder: 'Music', available: true, ...extras });
@@ -12,15 +19,36 @@ test('folder selection includes descendants and exclusion wins without matching 
   assert.equal(isTrackVisible(track('a', { folder: 'Music/Rock/Live/2026' }), settings), false);
 });
 
-test('recordings, alerts, WhatsApp and demo switches remain independent; imports stay visible', () => {
-  const settings = { ...DEFAULT_LIBRARY_SETTINGS, showDemoMusic: false, hideRecordings: true, hideRingtones: true, hideWhatsAppAudio: true };
+test('recordings, alerts, and WhatsApp switches remain independent; demo tracks always hidden and imports stay visible', () => {
+  const settings = { ...DEFAULT_LIBRARY_SETTINGS, hideRecordings: true, hideRingtones: true, hideWhatsAppAudio: true };
   assert.equal(isTrackVisible(track('a', { folder: 'Recordings/Voice Recorder' }), settings), false);
   assert.equal(isTrackVisible(track('a', { folder: 'Music', isRecording: true }), settings), false);
   assert.equal(isTrackVisible(track('a', { isRingtone: true }), settings), false);
   assert.equal(isTrackVisible(track('a', { folder: 'Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Audio' }), settings), false);
-  assert.equal(isTrackVisible(track('a', { sourceKind: 'demo' }), settings), false);
+  assert.equal(isTrackVisible(track('a', { sourceKind: 'demo' }), DEFAULT_LIBRARY_SETTINGS), false);
   assert.equal(isTrackVisible(track('a', { sourceKind: 'imported', folder: 'Recordings' }), settings), true);
   assert.equal(isTrackVisible(track('a'), settings), true);
+});
+
+test('folder normalization and grouping organize Android storage folders cleanly', () => {
+  assert.equal(normalizeFolderPath('/storage/emulated/0/Music/Rock/'), 'Music/Rock');
+  assert.equal(normalizeFolderPath('Download\\Podcasts\\'), 'Download/Podcasts');
+  assert.equal(normalizeFolderPath(''), 'Device Audio');
+  assert.equal(getFolderDisplayName('Music/Rock'), 'Rock');
+
+  const groups = groupTracksByFolder([
+    track('1', { folder: '/storage/emulated/0/Music/Chill/', duration: 120, artwork: 'file:///art1.jpg' }),
+    track('2', { folder: 'Music/Chill', duration: 80 }),
+    track('3', { folder: 'Download/', duration: 60 }),
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].name, 'Chill');
+  assert.equal(groups[0].path, 'Music/Chill');
+  assert.equal(groups[0].count, 2);
+  assert.equal(groups[0].totalDuration, 200);
+  assert.equal(groups[0].coverArtwork, 'file:///art1.jpg');
+  assert.equal(groups[1].name, 'Download');
+  assert.equal(groups[1].count, 1);
 });
 
 test('completed scans preserve missing song IDs and restore availability when files return', () => {

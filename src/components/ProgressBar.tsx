@@ -1,12 +1,8 @@
-import React, { useState } from 'react';
-import {
-  GestureResponderEvent,
-  LayoutChangeEvent,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
+import { computeScrubRatio } from '@/services/queueOrder';
 import { Colors, formatDuration } from '@/theme/tokens';
 
 interface ProgressBarProps {
@@ -16,92 +12,138 @@ interface ProgressBarProps {
   accentColor?: string;
 }
 
+const TRACK_INSET = 10;
+
 export function ProgressBar({
   position,
   duration,
   onSeek,
   accentColor = Colors.textPrimary,
 }: ProgressBarProps) {
-  const [barWidth, setBarWidth] = useState(1);
+  const [containerWidth, setContainerWidth] = useState(1);
   const [isDragging, setIsDragging] = useState(false);
   const [dragRatio, setDragRatio] = useState(0);
+  const [pendingSeek, setPendingSeek] = useState<{
+    value: number;
+    expiresAt: number;
+  } | null>(null);
+
+  const lastRatioRef = useRef(0);
+  const committedRef = useRef(false);
 
   const safeDuration = duration > 0 ? duration : 0;
+
+  const isPendingActive =
+    pendingSeek !== null && Math.abs(position - pendingSeek.value) >= 0.8;
+
+  useEffect(() => {
+    if (!pendingSeek) return;
+    const remaining =
+      Math.abs(position - pendingSeek.value) < 0.8
+        ? 0
+        : Math.max(0, pendingSeek.expiresAt - Date.now());
+    const timer = setTimeout(() => {
+      setPendingSeek(null);
+    }, remaining);
+    return () => clearTimeout(timer);
+  }, [pendingSeek, position]);
+
+  const effectivePosition = isPendingActive ? pendingSeek.value : position;
   const liveRatio =
-    safeDuration > 0 ? Math.max(0, Math.min(1, position / safeDuration)) : 0;
+    safeDuration > 0
+      ? Math.max(0, Math.min(1, effectivePosition / safeDuration))
+      : 0;
   const displayRatio = isDragging ? dragRatio : liveRatio;
   const displayTime = displayRatio * safeDuration;
 
-  const ratioFromEvent = (evt: GestureResponderEvent) => {
-    const x = evt.nativeEvent.locationX;
-    return Math.max(0, Math.min(1, x / Math.max(1, barWidth)));
-  };
-
-  const handleGrant = (evt: GestureResponderEvent) => {
-    setDragRatio(ratioFromEvent(evt));
-    setIsDragging(true);
-  };
-
-  const handleMove = (evt: GestureResponderEvent) => {
-    setDragRatio(ratioFromEvent(evt));
-  };
-
-  const handleRelease = (evt: GestureResponderEvent) => {
-    const finalRatio = ratioFromEvent(evt);
-    setDragRatio(finalRatio);
+  const commitSeek = (ratio: number) => {
+    if (committedRef.current) return;
+    committedRef.current = true;
     setIsDragging(false);
     if (safeDuration > 0) {
-      onSeek(finalRatio * safeDuration);
+      const targetSec = ratio <= 0.025 ? 0 : ratio * safeDuration;
+      setPendingSeek({ value: targetSec, expiresAt: Date.now() + 650 });
+      onSeek(targetSec);
     }
   };
+
+  const panGesture = usePanGesture({
+    minDistance: 0,
+    shouldCancelWhenOutside: false,
+    hitSlop: { top: 16, bottom: 16, left: 24, right: 24 },
+    runOnJS: true,
+    onBegin: (event) => {
+      committedRef.current = false;
+      const ratio = computeScrubRatio(event.x, containerWidth, TRACK_INSET);
+      lastRatioRef.current = ratio;
+      setDragRatio(ratio);
+      setIsDragging(true);
+    },
+    onUpdate: (event) => {
+      const ratio = computeScrubRatio(event.x, containerWidth, TRACK_INSET);
+      lastRatioRef.current = ratio;
+      setDragRatio(ratio);
+    },
+    onFinalize: (event) => {
+      const ratio = computeScrubRatio(event.x, containerWidth, TRACK_INSET);
+      const finalRatio =
+        Number.isFinite(event.x) ? ratio : lastRatioRef.current;
+      setDragRatio(finalRatio);
+      commitSeek(finalRatio);
+    },
+  });
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
     if (w > 0) {
-      setBarWidth(w);
+      setContainerWidth(w);
     }
   };
 
-  const fillWidth = Math.max(0, Math.min(barWidth, displayRatio * barWidth));
-  const thumbSize = isDragging ? 16 : 12;
+  const trackWidth = Math.max(1, containerWidth - TRACK_INSET * 2);
+  const fillWidth = Math.max(0, Math.min(trackWidth, displayRatio * trackWidth));
+  const thumbSize = isDragging ? 18 : 12;
+  const thumbLeft = useMemo(
+    () => TRACK_INSET + fillWidth - thumbSize / 2,
+    [fillWidth, thumbSize],
+  );
 
   return (
     <View style={styles.container}>
-      <View
-        style={styles.touchArea}
-        onLayout={handleLayout}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderGrant={handleGrant}
-        onResponderMove={handleMove}
-        onResponderRelease={handleRelease}
-        onResponderTerminate={() => setIsDragging(false)}
-      >
-        <View style={styles.track}>
+      <GestureDetector gesture={panGesture}>
+        <View
+          style={styles.touchArea}
+          onLayout={handleLayout}
+          accessibilityRole="adjustable"
+          accessibilityLabel="Playback timeline"
+        >
+          <View pointerEvents="none" style={styles.track}>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.fill,
+                {
+                  width: fillWidth,
+                  backgroundColor: isDragging ? Colors.accent : accentColor,
+                },
+              ]}
+            />
+          </View>
           <View
+            pointerEvents="none"
             style={[
-              styles.fill,
+              styles.thumb,
               {
-                width: fillWidth,
-                backgroundColor: isDragging ? Colors.accent : accentColor,
+                width: thumbSize,
+                height: thumbSize,
+                borderRadius: thumbSize / 2,
+                left: thumbLeft,
+                backgroundColor: isDragging ? Colors.accent : Colors.textPrimary,
               },
             ]}
           />
         </View>
-        <View
-          pointerEvents="none"
-          style={[
-            styles.thumb,
-            {
-              width: thumbSize,
-              height: thumbSize,
-              borderRadius: thumbSize / 2,
-              left: Math.max(0, Math.min(barWidth - thumbSize, fillWidth - thumbSize / 2)),
-              backgroundColor: isDragging ? Colors.accent : Colors.textPrimary,
-            },
-          ]}
-        />
-      </View>
+      </GestureDetector>
 
       <View style={styles.timeRow}>
         <Text style={styles.timeText}>{formatDuration(displayTime)}</Text>
@@ -118,7 +160,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   touchArea: {
-    height: 32,
+    height: 36,
+    paddingHorizontal: TRACK_INSET,
     justifyContent: 'center',
   },
   track: {
@@ -135,7 +178,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.45,
     shadowRadius: 4,
     elevation: 4,
   },
@@ -143,6 +186,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginTop: 2,
+    paddingHorizontal: TRACK_INSET,
   },
   timeText: {
     color: Colors.textSecondary,

@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,47 +12,70 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Artwork } from '@/components/Artwork';
-import { CreatePlaylistModal, PlaylistPickerSheet } from '@/components/PlaylistModals';
-import { TrackActionSheet } from '@/components/TrackActionSheet';
-import { TrackRow } from '@/components/TrackRow';
+import { FolderList } from '@/components/FolderList';
+import { CreatePlaylistModal } from '@/components/PlaylistModals';
 import { ScanStatus } from '@/components/ScanStatus';
+import { TopSearchBar } from '@/components/TopSearchBar';
 import { useLibrary } from '@/context/LibraryContext';
 import { usePlayer } from '@/context/PlayerContext';
-import { Colors, Radii, Spacing } from '@/theme/tokens';
+import { Colors, Radii, Spacing, hexToRgba } from '@/theme/tokens';
 import type { Track } from '@/types/music';
 
-type LibraryTab = 'all' | 'playlists' | 'liked' | 'device' | 'artists' | 'folders';
+type LibraryTab = 'playlists' | 'folders' | 'artists';
 
 export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const {
     allTracks,
-    likedTracks,
-    localTracks,
     allPlaylists,
+    visibleFolders,
     isScanning,
-    scanMessage,
     scanDeviceMusic,
     importAudioFiles,
     createPlaylist,
-    folders,
   } = useLibrary();
   const { playTrack } = usePlayer();
 
-  const [tab, setTab] = useState<LibraryTab>('all');
+  const [tab, setTab] = useState<LibraryTab>('playlists');
+  const [query, setQuery] = useState('');
   const [sortAZ, setSortAZ] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [actionTrack, setActionTrack] = useState<Track | null>(null);
-  const [pickerTrack, setPickerTrack] = useState<Track | null>(null);
 
-  const sortedPlaylists = useMemo(() => {
-    const base = [...allPlaylists];
+  const trimmed = query.trim().toLowerCase();
+
+  const filteredPlaylists = useMemo(() => {
+    const base = trimmed
+      ? allPlaylists.filter(
+          (pl) =>
+            pl.title.toLowerCase().includes(trimmed) ||
+            pl.subtitle.toLowerCase().includes(trimmed),
+        )
+      : [...allPlaylists];
     if (sortAZ) {
       base.sort((a, b) => a.title.localeCompare(b.title));
     }
     return base;
-  }, [allPlaylists, sortAZ]);
+  }, [allPlaylists, trimmed, sortAZ]);
+
+  const filteredFolders = useMemo(() => {
+    const base = trimmed
+      ? visibleFolders.filter(
+          (f) =>
+            f.name.toLowerCase().includes(trimmed) ||
+            f.path.toLowerCase().includes(trimmed) ||
+            f.tracks.some(
+              (t) =>
+                t.title.toLowerCase().includes(trimmed) ||
+                t.artist.toLowerCase().includes(trimmed),
+            ),
+        )
+      : [...visibleFolders];
+    if (sortAZ) {
+      base.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return base;
+  }, [visibleFolders, trimmed, sortAZ]);
 
   const artistGroups = useMemo(() => {
     const map = new Map<string, Track[]>();
@@ -62,16 +84,20 @@ export default function LibraryScreen() {
       existing.push(track);
       map.set(track.artist, existing);
     }
-    const list = Array.from(map.entries()).map(([artist, tracks]) => ({
-      artist,
-      tracks,
-      sample: tracks[0],
-    }));
+    const list = Array.from(map.entries())
+      .filter(([artist]) =>
+        trimmed ? artist.toLowerCase().includes(trimmed) : true,
+      )
+      .map(([artist, tracks]) => ({
+        artist,
+        tracks,
+        sample: tracks[0],
+      }));
     if (sortAZ) {
       list.sort((a, b) => a.artist.localeCompare(b.artist));
     }
     return list;
-  }, [allTracks, sortAZ]);
+  }, [allTracks, trimmed, sortAZ]);
 
   const handleImport = async () => {
     const picked = await importAudioFiles();
@@ -83,123 +109,232 @@ export default function LibraryScreen() {
   return (
     <View style={styles.root}>
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <View style={styles.titleRow}>
-          <View style={styles.avatar}>
-            <Ionicons name="musical-notes" size={18} color="#0A0A0D" />
+      <View style={[styles.headerWrap, { paddingTop: insets.top + 10 }]}>
+        <View style={styles.header}>
+          <View style={styles.titleRow}>
+            <View style={styles.avatar}>
+              <Ionicons name="albums" size={17} color="#0A0A0D" />
+            </View>
+            <Text style={styles.title}>Library</Text>
           </View>
-          <Text style={styles.title}>Your Library</Text>
+
+          <View style={styles.headerBtns}>
+            <Pressable
+              onPress={() => router.push('/library-settings')}
+              style={styles.iconBtn}
+              accessibilityLabel="Library settings"
+            >
+              <Ionicons name="settings-outline" size={20} color={Colors.textPrimary} />
+            </Pressable>
+            <Pressable
+              onPress={scanDeviceMusic}
+              style={styles.iconBtn}
+              accessibilityLabel="Scan device music"
+            >
+              {isScanning ? (
+                <ActivityIndicator size="small" color={Colors.accent} />
+              ) : (
+                <Ionicons name="scan-outline" size={20} color={Colors.textPrimary} />
+              )}
+            </Pressable>
+            <Pressable
+              onPress={handleImport}
+              style={styles.iconBtn}
+              accessibilityLabel="Import audio files"
+            >
+              <Ionicons name="folder-open-outline" size={20} color={Colors.textPrimary} />
+            </Pressable>
+            <Pressable
+              onPress={() => setShowCreateModal(true)}
+              style={styles.createIconBtn}
+              accessibilityLabel="Create playlist"
+            >
+              <Ionicons name="add" size={22} color="#0A0A0D" />
+            </Pressable>
+          </View>
         </View>
 
-        <View style={styles.headerBtns}>
-          <Pressable onPress={() => router.push('/library-settings')} style={styles.iconBtn} accessibilityLabel="Library settings">
-            <Ionicons name="settings-outline" size={21} color={Colors.textPrimary} />
-          </Pressable>
-          <Pressable
-            onPress={scanDeviceMusic}
-            style={styles.iconBtn}
-            accessibilityLabel="Scan device music"
-          >
-            {isScanning ? (
-              <ActivityIndicator size="small" color={Colors.accent} />
-            ) : (
-              <Ionicons name="scan-outline" size={21} color={Colors.textPrimary} />
-            )}
-          </Pressable>
-          <Pressable
-            onPress={handleImport}
-            style={styles.iconBtn}
-            accessibilityLabel="Import audio files"
-          >
-            <Ionicons name="folder-open-outline" size={21} color={Colors.textPrimary} />
-          </Pressable>
-          <Pressable
-            onPress={() => setShowCreateModal(true)}
-            style={styles.iconBtn}
-            accessibilityLabel="Create playlist"
-          >
-            <Ionicons name="add" size={25} color={Colors.textPrimary} />
-          </Pressable>
-        </View>
-      </View>
+        <TopSearchBar
+          value={query}
+          onChangeText={setQuery}
+          placeholder={
+            tab === 'playlists'
+              ? 'Search playlists...'
+              : tab === 'folders'
+                ? 'Search Android folders...'
+                : 'Search artists...'
+          }
+          resultCount={
+            tab === 'playlists'
+              ? filteredPlaylists.length
+              : tab === 'folders'
+                ? filteredFolders.length
+                : artistGroups.length
+          }
+        />
 
-      {/* Filter & Sort Strip */}
-      <View style={styles.controlsBar}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-        >
-          {(
-            [
-              { id: 'all', label: 'All' },
-              { id: 'playlists', label: 'Playlists' },
-              { id: 'liked', label: `Liked (${likedTracks.length})` },
-              { id: 'device', label: `On Device (${localTracks.length})` },
-              { id: 'artists', label: 'Artists' },
-              { id: 'folders', label: 'Folders' },
-            ] as const
-          ).map((item) => {
-            const active = tab === item.id;
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => setTab(item.id)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <Pressable
-          onPress={() => setSortAZ((s) => !s)}
-          style={styles.sortBtn}
-        >
-          <Ionicons name="swap-vertical" size={15} color={Colors.textSecondary} />
-          <Text style={styles.sortText}>{sortAZ ? 'A–Z' : 'Recent'}</Text>
-        </Pressable>
-      </View>
-
-      <FlatList
-        data={tab === 'device' ? localTracks : tab === 'liked' ? likedTracks : []}
-        keyExtractor={(track) => track.id}
-        renderItem={({ item: track, index }) => <TrackRow track={track} index={index} showIndex
-          onPress={() => playTrack(track, tab === 'device' ? localTracks : likedTracks, tab === 'device' ? 'On-Device Audio' : 'Liked Songs')}
-          onMorePress={setActionTrack} />}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        ListHeaderComponent={<>
-        <ScanStatus />
-        {tab === 'folders' && <View style={styles.listWrap}>
-          {folders.length === 0 && <Text style={styles.plSub}>Scan your phone to discover music folders.</Text>}
-          {folders.map((folder) => <Pressable key={folder.path} style={styles.playlistRow}
-            onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: `folder:${encodeURIComponent(folder.path)}` } })}>
-            <Ionicons name="folder-outline" size={28} color={Colors.accent} />
-            <View style={styles.plMeta}><Text style={styles.plTitle} numberOfLines={2}>{folder.path}</Text><Text style={styles.plSub}>{folder.count} audio files</Text></View>
-            <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
-          </Pressable>)}
-        </View>}
-        {(tab === 'all' || tab === 'playlists') && (
-          <View style={styles.listWrap}>
-            {sortedPlaylists.map((pl) => {
-              const iconName =
-                pl.id === 'liked'
-                  ? 'heart'
-                  : pl.id === 'device'
-                    ? 'phone-portrait-outline'
-                    : 'musical-notes';
+        {/* Filter & Sort Strip */}
+        <View style={styles.controlsBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsRow}
+          >
+            {(
+              [
+                { id: 'playlists', label: `Playlists (${allPlaylists.length})` },
+                { id: 'folders', label: `Folders (${visibleFolders.length})` },
+                { id: 'artists', label: 'Artists' },
+              ] as const
+            ).map((item) => {
+              const active = tab === item.id;
               return (
                 <Pressable
-                  key={pl.id}
+                  key={item.id}
+                  onPress={() => setTab(item.id)}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          <Pressable onPress={() => setSortAZ((s) => !s)} style={styles.sortBtn}>
+            <Ionicons name="swap-vertical" size={14} color={Colors.textSecondary} />
+            <Text style={styles.sortText}>{sortAZ ? 'A–Z' : 'Recent'}</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
+        <ScanStatus />
+
+        {tab === 'playlists' && (
+          <View style={styles.listWrap}>
+            <Pressable
+              onPress={() => setShowCreateModal(true)}
+              style={({ pressed }) => [
+                styles.createBanner,
+                pressed && { opacity: 0.88 },
+              ]}
+            >
+              <View style={styles.createBannerIcon}>
+                <Ionicons name="add" size={24} color={Colors.accent} />
+              </View>
+              <View style={styles.plMeta}>
+                <Text style={styles.plTitle}>Create New Playlist</Text>
+                <Text style={styles.plSub}>
+                  Make a custom mix and add your favorite songs
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={Colors.accent} />
+            </Pressable>
+
+            {filteredPlaylists.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Ionicons name="search-outline" size={34} color={Colors.textMuted} />
+                <Text style={styles.emptyTitle}>No playlists match &quot;{query.trim()}&quot;</Text>
+              </View>
+            ) : (
+              filteredPlaylists.map((pl) => {
+                const iconName =
+                  pl.id === 'liked'
+                    ? 'heart'
+                    : pl.id === 'device'
+                      ? 'phone-portrait-outline'
+                      : 'musical-notes';
+                return (
+                  <Pressable
+                    key={pl.id}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/playlist/[id]',
+                        params: { id: pl.id },
+                      })
+                    }
+                    style={({ pressed }) => [
+                      styles.playlistRow,
+                      pressed && { backgroundColor: 'rgba(255,255,255,0.05)' },
+                    ]}
+                  >
+                    <Artwork
+                      source={pl.coverArtwork}
+                      size={58}
+                      borderRadius={10}
+                      primaryColor={pl.accentColor}
+                      secondaryColor={pl.secondaryColor}
+                      iconName={iconName}
+                    />
+                    <View style={styles.plMeta}>
+                      <View style={styles.plTitleRow}>
+                        {pl.isSystem && (
+                          <Ionicons
+                            name="pin"
+                            size={13}
+                            color={Colors.accent}
+                            style={{ marginRight: 5 }}
+                          />
+                        )}
+                        <Text style={styles.plTitle} numberOfLines={1}>
+                          {pl.title}
+                        </Text>
+                      </View>
+                      <Text style={styles.plSub} numberOfLines={1}>
+                        {pl.subtitle} • {pl.trackIds.length}{' '}
+                        {pl.trackIds.length === 1 ? 'song' : 'songs'}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+                  </Pressable>
+                );
+              })
+            )}
+          </View>
+        )}
+
+        {tab === 'folders' && (
+          <FolderList
+            folders={filteredFolders}
+            emptyTitle={
+              trimmed
+                ? `No folders match "${query.trim()}"`
+                : 'No Android folders scanned yet'
+            }
+            emptySubtitle={
+              trimmed
+                ? 'Try searching another folder name or song.'
+                : 'Scan your phone storage to see songs grouped by their Android storage folder.'
+            }
+            onScanPress={trimmed ? undefined : scanDeviceMusic}
+            isScanning={isScanning}
+          />
+        )}
+
+        {tab === 'artists' && (
+          <View style={styles.listWrap}>
+            {artistGroups.length === 0 ? (
+              <View style={styles.emptyBox}>
+                <Ionicons name="people-outline" size={34} color={Colors.textMuted} />
+                <Text style={styles.emptyTitle}>
+                  {trimmed ? `No artists match "${query.trim()}"` : 'No artists yet'}
+                </Text>
+                <Text style={styles.emptySub}>
+                  Scan or import audio files to browse by artist.
+                </Text>
+              </View>
+            ) : (
+              artistGroups.map((group) => (
+                <Pressable
+                  key={group.artist}
                   onPress={() =>
-                    router.push({
-                      pathname: '/playlist/[id]',
-                      params: { id: pl.id },
-                    })
+                    playTrack(group.tracks[0], group.tracks, group.artist)
                   }
                   style={({ pressed }) => [
                     styles.playlistRow,
@@ -207,112 +342,28 @@ export default function LibraryScreen() {
                   ]}
                 >
                   <Artwork
-                    source={pl.coverArtwork}
-                    size={60}
-                    borderRadius={10}
-                    primaryColor={pl.accentColor}
-                    secondaryColor={pl.secondaryColor}
-                    iconName={iconName}
+                    source={group.sample.artwork}
+                    size={54}
+                    borderRadius={27}
+                    primaryColor={group.sample.primaryColor}
+                    secondaryColor={group.sample.secondaryColor}
                   />
                   <View style={styles.plMeta}>
-                    <View style={styles.plTitleRow}>
-                      {pl.isSystem && (
-                        <Ionicons
-                          name="pin"
-                          size={13}
-                          color={Colors.accent}
-                          style={{ marginRight: 5 }}
-                        />
-                      )}
-                      <Text style={styles.plTitle} numberOfLines={1}>
-                        {pl.title}
-                      </Text>
-                    </View>
-                    <Text style={styles.plSub} numberOfLines={1}>
-                      {pl.subtitle} • {pl.trackIds.length}{' '}
-                      {pl.trackIds.length === 1 ? 'song' : 'songs'}
+                    <Text style={styles.plTitle} numberOfLines={1}>
+                      {group.artist}
+                    </Text>
+                    <Text style={styles.plSub}>
+                      Artist • {group.tracks.length}{' '}
+                      {group.tracks.length === 1 ? 'song' : 'songs'}
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
+                  <Ionicons name="play-circle" size={28} color={Colors.accent} />
                 </Pressable>
-              );
-            })}
+              ))
+            )}
           </View>
         )}
-
-        {tab === 'liked' && (
-          <View style={styles.tracksSection}>
-            {likedTracks.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <Ionicons name="heart-outline" size={34} color={Colors.textMuted} />
-                <Text style={styles.emptyTitle}>No liked songs yet</Text>
-                <Text style={styles.emptySub}>
-                  Tap the heart icon on any track to save it here.
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        )}
-
-        {tab === 'device' && (
-          <View style={styles.tracksSection}>
-            <View style={styles.deviceCtaCard}>
-              <Text style={styles.ctaTitle}>Local Android Storage</Text>
-              <Text style={styles.ctaSub}>
-                {scanMessage ??
-                  'Scan audio tracks in music, WebM, and video files, or import files directly.'}
-              </Text>
-              <View style={styles.ctaRow}>
-                <Pressable onPress={scanDeviceMusic} style={styles.ctaPrimary}>
-                  <Text style={styles.ctaPrimaryText}>
-                    {isScanning ? 'Scanning…' : 'Scan Phone'}
-                  </Text>
-                </Pressable>
-                <Pressable onPress={handleImport} style={styles.ctaSecondary}>
-                  <Text style={styles.ctaSecondaryText}>Import Files</Text>
-                </Pressable>
-              </View>
-            </View>
-
-          </View>
-        )}
-
-        {tab === 'artists' && (
-          <View style={styles.listWrap}>
-            {artistGroups.map((group) => (
-              <Pressable
-                key={group.artist}
-                onPress={() =>
-                  playTrack(group.tracks[0], group.tracks, group.artist)
-                }
-                style={({ pressed }) => [
-                  styles.playlistRow,
-                  pressed && { backgroundColor: 'rgba(255,255,255,0.05)' },
-                ]}
-              >
-                <Artwork
-                  source={group.sample.artwork}
-                  size={56}
-                  borderRadius={28}
-                  primaryColor={group.sample.primaryColor}
-                  secondaryColor={group.sample.secondaryColor}
-                />
-                <View style={styles.plMeta}>
-                  <Text style={styles.plTitle} numberOfLines={1}>
-                    {group.artist}
-                  </Text>
-                  <Text style={styles.plSub}>
-                    Artist • {group.tracks.length}{' '}
-                    {group.tracks.length === 1 ? 'track' : 'tracks'}
-                  </Text>
-                </View>
-                <Ionicons name="play-circle" size={28} color={Colors.accent} />
-              </Pressable>
-            ))}
-          </View>
-        )}
-        </>}
-      />
+      </ScrollView>
 
       <CreatePlaylistModal
         visible={showCreateModal}
@@ -325,19 +376,6 @@ export default function LibraryScreen() {
           });
         }}
       />
-
-      <TrackActionSheet
-        track={actionTrack}
-        visible={Boolean(actionTrack)}
-        onClose={() => setActionTrack(null)}
-        onAddToPlaylist={(t) => setPickerTrack(t)}
-      />
-
-      <PlaylistPickerSheet
-        track={pickerTrack}
-        visible={Boolean(pickerTrack)}
-        onClose={() => setPickerTrack(null)}
-      />
     </View>
   );
 }
@@ -347,17 +385,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.bg,
   },
+  headerWrap: {
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    gap: 12,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
-    paddingBottom: 12,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   avatar: {
     width: 34,
@@ -376,21 +419,29 @@ const styles = StyleSheet.create({
   headerBtns: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  createIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
   controlsBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
   },
   chipsRow: {
     paddingLeft: Spacing.lg,
@@ -438,16 +489,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     gap: 8,
   },
+  createBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: Radii.md,
+    backgroundColor: 'rgba(30, 215, 96, 0.08)',
+    borderWidth: 1,
+    borderColor: hexToRgba(Colors.accent, 0.3),
+    marginBottom: 4,
+  },
+  createBannerIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 10,
+    backgroundColor: 'rgba(30, 215, 96, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   playlistRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
     paddingVertical: 8,
     paddingHorizontal: 8,
     borderRadius: Radii.md,
   },
   plMeta: {
     flex: 1,
+    minWidth: 0,
   },
   plTitleRow: {
     flexDirection: 'row',
@@ -463,68 +534,20 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     marginTop: 3,
   },
-  tracksSection: {
-    gap: 6,
-  },
-  deviceCtaCard: {
-    marginHorizontal: Spacing.lg,
-    marginBottom: 10,
-    padding: 16,
+  emptyBox: {
+    padding: 30,
     borderRadius: Radii.lg,
     backgroundColor: Colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.borderStrong,
-    gap: 8,
-  },
-  ctaTitle: {
-    color: Colors.textPrimary,
-    fontSize: 15.5,
-    fontWeight: '800',
-  },
-  ctaSub: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  ctaRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
-  },
-  ctaPrimary: {
-    backgroundColor: Colors.accent,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: Radii.pill,
-  },
-  ctaPrimaryText: {
-    color: '#0A0A0D',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  ctaSecondary: {
-    backgroundColor: Colors.surfaceHighlight,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: Radii.pill,
-  },
-  ctaSecondaryText: {
-    color: Colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  emptyBox: {
-    margin: Spacing.lg,
-    padding: 32,
-    borderRadius: Radii.lg,
-    backgroundColor: Colors.surfaceElevated,
+    borderColor: Colors.border,
     alignItems: 'center',
     gap: 8,
   },
   emptyTitle: {
     color: Colors.textPrimary,
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
+    textAlign: 'center',
   },
   emptySub: {
     color: Colors.textSecondary,

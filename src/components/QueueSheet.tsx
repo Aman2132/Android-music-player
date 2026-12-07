@@ -1,18 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import React, { useCallback, useLayoutEffect, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSharedValue } from 'react-native-reanimated';
 
 import { Artwork } from '@/components/Artwork';
+import { DraggableQueueRow } from '@/components/QueueModeTrackList';
 import { Visualizer } from '@/components/Visualizer';
 import { usePlayer } from '@/context/PlayerContext';
-import { Colors, Radii, Spacing, formatDuration } from '@/theme/tokens';
+import { applyDragQueueOrder, applyTapQueueOrder } from '@/services/queueOrder';
+import { Colors, Radii, Spacing } from '@/theme/tokens';
 
 interface QueueSheetProps {
   visible: boolean;
   onClose: () => void;
 }
 
-export function QueueSheet({ visible, onClose }: QueueSheetProps) {
+function QueueSheetBody({ onClose }: { onClose: () => void }) {
   const {
     queue,
     currentIndex,
@@ -21,27 +26,141 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
     sourceLabel,
     playList,
     removeFromQueue,
-    moveQueueItem,
+    replaceUpcomingQueue,
     clearUpcomingQueue,
   } = usePlayer();
 
+  const [tapOrderMode, setTapOrderMode] = useState(false);
+  const [pickedCount, setPickedCount] = useState(0);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
+
   const upcoming = queue.slice(currentIndex + 1);
 
+  const dragFromIndex = useSharedValue(-1);
+  const dragHoverIndex = useSharedValue(-1);
+  const dragTranslateY = useSharedValue(0);
+
+  useLayoutEffect(() => {
+    dragFromIndex.set(-1);
+    dragHoverIndex.set(-1);
+    dragTranslateY.set(0);
+  }, [upcoming.length, queue, dragFromIndex, dragHoverIndex, dragTranslateY]);
+
+  const handleToggleTapOrder = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    setTapOrderMode((prev) => {
+      if (prev) setPickedCount(0);
+      return !prev;
+    });
+  };
+
+  const handleTapRow = useCallback(
+    (offsetIndex: number) => {
+      const actualIndex = currentIndex + 1 + offsetIndex;
+      if (!tapOrderMode) {
+        playList(queue, actualIndex, sourceLabel);
+        return;
+      }
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
+      const result = applyTapQueueOrder(upcoming, offsetIndex, pickedCount);
+      setPickedCount(result.pickedCount);
+      replaceUpcomingQueue(result.items);
+    },
+    [tapOrderMode, currentIndex, playList, queue, sourceLabel, upcoming, pickedCount, replaceUpcomingQueue],
+  );
+
+  const handleDragStart = useCallback(() => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    }
+    setScrollEnabled(false);
+  }, []);
+
+  const handleHoverChange = useCallback(() => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+  }, []);
+
+  const handleDragEnd = useCallback(
+    (fromOffset: number, toOffset: number) => {
+      setScrollEnabled(true);
+      if (fromOffset >= 0 && toOffset >= 0 && fromOffset !== toOffset) {
+        const result = applyDragQueueOrder(
+          upcoming,
+          fromOffset,
+          toOffset,
+          tapOrderMode ? pickedCount : 0,
+        );
+        if (tapOrderMode) {
+          setPickedCount(result.pickedCount);
+        }
+        replaceUpcomingQueue(result.items);
+      }
+    },
+    [upcoming, tapOrderMode, pickedCount, replaceUpcomingQueue],
+  );
+
+  const handleRemoveUpcoming = useCallback(
+    (offsetIndex: number) => {
+      if (tapOrderMode && offsetIndex < pickedCount) {
+        setPickedCount((c) => Math.max(0, c - 1));
+      }
+      removeFromQueue(currentIndex + 1 + offsetIndex);
+    },
+    [tapOrderMode, pickedCount, removeFromQueue, currentIndex],
+  );
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <GestureHandlerRootView style={styles.flexOne}>
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.handle} />
 
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerLeft}>
               <Text style={styles.heading}>Queue</Text>
-              <Text style={styles.subheading}>{sourceLabel}</Text>
+              <Text style={styles.subheading} numberOfLines={1}>
+                {sourceLabel}
+              </Text>
             </View>
             <View style={styles.headerActions}>
               {upcoming.length > 0 && (
-                <Pressable onPress={clearUpcomingQueue} style={styles.clearBtn}>
-                  <Text style={styles.clearText}>Clear Up Next</Text>
+                <Pressable
+                  onPress={handleToggleTapOrder}
+                  style={[
+                    styles.tapOrderBtn,
+                    tapOrderMode && styles.tapOrderBtnActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="layers-outline"
+                    size={13}
+                    color={tapOrderMode ? '#0A0A0D' : Colors.textPrimary}
+                  />
+                  <Text
+                    style={[
+                      styles.tapOrderText,
+                      tapOrderMode && styles.tapOrderTextActive,
+                    ]}
+                  >
+                    Tap Order
+                  </Text>
+                </Pressable>
+              )}
+              {upcoming.length > 0 && (
+                <Pressable
+                  onPress={() => {
+                    setPickedCount(0);
+                    clearUpcomingQueue();
+                  }}
+                  style={styles.clearBtn}
+                >
+                  <Text style={styles.clearText}>Clear</Text>
                 </Pressable>
               )}
               <Pressable onPress={onClose} style={styles.closeBtn}>
@@ -50,7 +169,24 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
             </View>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+          {tapOrderMode && upcoming.length > 0 && (
+            <View style={styles.modeBanner}>
+              <Text style={styles.modeBannerText}>
+                Tap songs to set 1st, 2nd, 3rd up next — or drag ☰ anytime.
+              </Text>
+              {pickedCount > 0 && (
+                <View style={styles.pickedBadge}>
+                  <Text style={styles.pickedBadgeText}>{pickedCount}</Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          <ScrollView
+            scrollEnabled={scrollEnabled}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scroll}
+          >
             {currentTrack && (
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Now Playing</Text>
@@ -75,8 +211,8 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
               </View>
             )}
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>
+            <View style={styles.upcomingSection}>
+              <Text style={[styles.sectionTitle, styles.upcomingTitle]}>
                 Next In Queue ({upcoming.length})
               </Text>
 
@@ -84,76 +220,56 @@ export function QueueSheet({ visible, onClose }: QueueSheetProps) {
                 <View style={styles.emptyBox}>
                   <Ionicons name="musical-notes-outline" size={28} color={Colors.textMuted} />
                   <Text style={styles.emptyText}>
-                    Queue is clear. Tap &quot;Add to Queue&quot; on any track to line it up.
+                    Queue is clear. Tap &quot;Add to Queue&quot; or enable Queue Mode on any screen.
                   </Text>
                 </View>
               ) : (
-                upcoming.map((item, offset) => {
-                  const actualIndex = currentIndex + 1 + offset;
-                  return (
-                    <Pressable
-                      key={`${item.id}-${actualIndex}`}
-                      onPress={() => playList(queue, actualIndex, sourceLabel)}
-                      style={({ pressed }) => [
-                        styles.queueRow,
-                        pressed && { backgroundColor: 'rgba(255,255,255,0.06)' },
-                      ]}
-                    >
-                      <Artwork
-                        source={item.artwork}
-                        size={42}
-                        borderRadius={7}
-                        primaryColor={item.primaryColor}
-                        secondaryColor={item.secondaryColor}
-                      />
-                      <View style={styles.meta}>
-                        <Text style={styles.title} numberOfLines={1}>
-                          {item.title}
-                        </Text>
-                        <Text style={styles.artist} numberOfLines={1}>
-                          {item.artist}
-                          {item.duration > 0 ? ` • ${formatDuration(item.duration)}` : ''}
-                        </Text>
-                      </View>
-
-                      <View style={styles.rowBtns}>
-                        {offset > 0 && (
-                          <Pressable
-                            onPress={() => moveQueueItem(actualIndex, actualIndex - 1)}
-                            hitSlop={8}
-                            style={styles.smallBtn}
-                          >
-                            <Ionicons name="chevron-up" size={18} color={Colors.textSecondary} />
-                          </Pressable>
-                        )}
-                        <Pressable
-                          onPress={() => removeFromQueue(actualIndex)}
-                          hitSlop={8}
-                          style={styles.smallBtn}
-                        >
-                          <Ionicons name="close-circle-outline" size={19} color={Colors.textMuted} />
-                        </Pressable>
-                      </View>
-                    </Pressable>
-                  );
-                })
+                upcoming.map((item, offset) => (
+                  <DraggableQueueRow
+                    key={`${item.id}-${currentIndex + 1 + offset}`}
+                    track={item}
+                    index={offset}
+                    isPicked={tapOrderMode && offset < pickedCount}
+                    tapToOrder={tapOrderMode}
+                    totalCount={upcoming.length}
+                    dragFromIndex={dragFromIndex}
+                    dragHoverIndex={dragHoverIndex}
+                    dragTranslateY={dragTranslateY}
+                    onTapRow={handleTapRow}
+                    onDragStart={handleDragStart}
+                    onHoverChange={handleHoverChange}
+                    onDragEnd={handleDragEnd}
+                    onRemove={handleRemoveUpcoming}
+                  />
+                ))
               )}
             </View>
           </ScrollView>
         </View>
       </View>
+    </GestureHandlerRootView>
+  );
+}
+
+export function QueueSheet({ visible, onClose }: QueueSheetProps) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {visible && <QueueSheetBody onClose={onClose} />}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  flexOne: {
+    flex: 1,
+  },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.75)',
     justifyContent: 'flex-end',
   },
   sheet: {
-    height: '78%',
+    height: '80%',
     backgroundColor: Colors.surface,
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
@@ -177,6 +293,11 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
+    gap: 10,
+  },
+  headerLeft: {
+    flex: 1,
+    minWidth: 0,
   },
   heading: {
     color: Colors.textPrimary,
@@ -191,10 +312,33 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
+  },
+  tapOrderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.surfaceHighlight,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  tapOrderBtnActive: {
+    backgroundColor: Colors.accent,
+    borderColor: Colors.accent,
+  },
+  tapOrderText: {
+    color: Colors.textPrimary,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  tapOrderTextActive: {
+    color: '#0A0A0D',
   },
   clearBtn: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: Radii.pill,
     backgroundColor: Colors.surfaceHighlight,
@@ -205,20 +349,59 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: Colors.surfaceHighlight,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  modeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginHorizontal: Spacing.lg,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radii.md,
+    backgroundColor: 'rgba(30, 215, 96, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(30, 215, 96, 0.28)',
+  },
+  modeBannerText: {
+    flex: 1,
+    color: Colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  pickedBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radii.pill,
+    backgroundColor: Colors.accent,
+  },
+  pickedBadgeText: {
+    color: '#0A0A0D',
+    fontSize: 11,
+    fontWeight: '800',
+  },
   scroll: {
-    padding: Spacing.lg,
+    paddingTop: Spacing.lg,
     paddingBottom: 40,
-    gap: 20,
+    gap: 18,
   },
   section: {
+    paddingHorizontal: Spacing.lg,
     gap: 10,
+  },
+  upcomingSection: {
+    gap: 4,
+  },
+  upcomingTitle: {
+    paddingHorizontal: Spacing.lg,
+    marginBottom: 6,
   },
   sectionTitle: {
     color: Colors.textSecondary,
@@ -237,15 +420,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(30, 215, 96, 0.28)',
   },
-  queueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: Radii.md,
-    backgroundColor: Colors.surfaceElevated,
-  },
   meta: {
     flex: 1,
   },
@@ -259,18 +433,8 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     marginTop: 2,
   },
-  rowBtns: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  smallBtn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   emptyBox: {
+    marginHorizontal: Spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 32,

@@ -42,13 +42,23 @@ export interface Track {
 }
 
 export interface LibrarySettings {
-  showDemoMusic: boolean;
   autoRefresh: boolean;
   includedFolders: string[];
   excludedFolders: string[];
   hideRecordings: boolean;
   hideRingtones: boolean;
   hideWhatsAppAudio: boolean;
+}
+
+export interface FolderGroup {
+  path: string;
+  name: string;
+  tracks: Track[];
+  count: number;
+  totalDuration: number;
+  coverArtwork: number | string | null;
+  primaryColor: string;
+  secondaryColor: string;
 }
 
 export interface ScanProgress {
@@ -69,15 +79,6 @@ export interface Playlist {
   secondaryColor: string;
   coverArtwork?: number | string | null;
   createdAt: number;
-}
-
-export interface GenreCardItem {
-  id: string;
-  title: string;
-  subtitle: string;
-  color: string;
-  secondaryColor: string;
-  icon: string;
 }
 
 export interface EqPreset {

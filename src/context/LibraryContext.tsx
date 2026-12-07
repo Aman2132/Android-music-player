@@ -2,16 +2,22 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState, Platform } from 'react-native';
 import * as MediaLibrary from 'expo-media-library';
 
-import { BROWSE_GENRES, CURATED_PLAYLISTS, DEMO_TRACKS, DEVICE_COLOR_PALETTES } from '@/data/catalog';
+import { DEVICE_COLOR_PALETTES } from '@/data/catalog';
 import { checkImportedTracks, hasDeviceMediaPermissionAsync, pickAudioFilesAsync, scanDeviceAudioAsync } from '@/services/deviceLibrary';
-import { DEFAULT_LIBRARY_SETTINGS, isTrackVisible, reconcileDeviceTracks } from '@/services/libraryRules';
+import {
+  DEFAULT_LIBRARY_SETTINGS,
+  getFolderDisplayName,
+  groupTracksByFolder,
+  isTrackVisible,
+  normalizeFolderPath,
+  reconcileDeviceTracks,
+} from '@/services/libraryRules';
 import { StorageService } from '@/services/storage';
-import type { LibrarySettings, Playlist, ScanProgress, Track } from '@/types/music';
+import type { FolderGroup, LibrarySettings, Playlist, ScanProgress, Track } from '@/types/music';
 
 interface LibraryContextValue {
   isHydrated: boolean;
   allTracks: Track[];
-  demoTracks: Track[];
   deviceTracks: Track[];
   importedTracks: Track[];
   localTracks: Track[];
@@ -19,7 +25,6 @@ interface LibraryContextValue {
   likedTracks: Track[];
   recentlyPlayedIds: string[];
   recentTracks: Track[];
-  curatedPlaylists: Playlist[];
   customPlaylists: Playlist[];
   allPlaylists: Playlist[];
   recentSearches: string[];
@@ -30,6 +35,7 @@ interface LibraryContextValue {
   settings: LibrarySettings;
   updateSettings: (patch: Partial<LibrarySettings>) => void;
   folders: { path: string; count: number }[];
+  visibleFolders: FolderGroup[];
   permissionState: 'idle' | 'granted' | 'denied' | 'unsupported';
   scanMessage: string | null;
   isLiked: (trackId: string) => boolean;
@@ -42,6 +48,8 @@ interface LibraryContextValue {
   renamePlaylist: (playlistId: string, title: string) => void;
   deletePlaylist: (playlistId: string) => void;
   addTrackToPlaylist: (playlistId: string, trackId: string) => void;
+  toggleTrackInPlaylist: (playlistId: string, trackId: string) => void;
+  addTracksToPlaylist: (playlistId: string, trackIds: string[]) => void;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
   addRecentSearch: (term: string) => void;
   clearRecentSearches: () => void;
@@ -52,16 +60,13 @@ interface LibraryContextValue {
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
+const isDemoId = (id: string) => id.startsWith('demo-');
+
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [isHydrated, setIsHydrated] = useState(false);
-  const [likedIds, setLikedIds] = useState<string[]>(['demo-1', 'demo-4', 'demo-8']);
+  const [likedIds, setLikedIds] = useState<string[]>([]);
   const [customPlaylists, setCustomPlaylists] = useState<Playlist[]>([]);
-  const [recentlyPlayedIds, setRecentlyPlayedIds] = useState<string[]>([
-    'demo-1',
-    'demo-2',
-    'demo-4',
-    'demo-8',
-  ]);
+  const [recentlyPlayedIds, setRecentlyPlayedIds] = useState<string[]>([]);
   const [deviceTracks, setDeviceTracks] = useState<Track[]>([]);
   const [importedTracks, setImportedTracks] = useState<Track[]>([]);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -95,9 +100,32 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         StorageService.getLibrarySettings(),
       ]);
       if (!active) return;
-      setLikedIds(liked);
-      setCustomPlaylists(playlists);
-      setRecentlyPlayedIds(recent);
+
+      const cleanLiked = liked.filter((id) => !isDemoId(id));
+      const cleanRecent = recent.filter((id) => !isDemoId(id));
+      let playlistsModified = false;
+      const cleanPlaylists = playlists.map((pl) => {
+        const filteredIds = pl.trackIds.filter((id) => !isDemoId(id));
+        if (filteredIds.length !== pl.trackIds.length) {
+          playlistsModified = true;
+          return { ...pl, trackIds: filteredIds };
+        }
+        return pl;
+      });
+
+      if (cleanLiked.length !== liked.length) {
+        void StorageService.setLikedIds(cleanLiked);
+      }
+      if (cleanRecent.length !== recent.length) {
+        void StorageService.setRecentlyPlayed(cleanRecent);
+      }
+      if (playlistsModified) {
+        void StorageService.setCustomPlaylists(cleanPlaylists);
+      }
+
+      setLikedIds(cleanLiked);
+      setCustomPlaylists(cleanPlaylists);
+      setRecentlyPlayedIds(cleanRecent);
       setImportedTracks(imported);
       setDeviceTracks(device);
       setSettings(preferences);
@@ -120,21 +148,20 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const folders = useMemo(() => {
     const counts = new Map<string, number>();
     for (const track of deviceTracks) {
-      const folder = track.folder ?? 'Device Audio';
+      const folder = normalizeFolderPath(track.folder);
       counts.set(folder, (counts.get(folder) ?? 0) + 1);
     }
-    return [...counts].map(([path, count]) => ({ path, count })).sort((a, b) => a.path.localeCompare(b.path));
+    return [...counts]
+      .map(([path, count]) => ({ path, count }))
+      .sort((a, b) => a.path.localeCompare(b.path));
   }, [deviceTracks]);
-
-  const demoTracks = useMemo(() => settings.showDemoMusic ? DEMO_TRACKS : [], [settings.showDemoMusic]);
-  const curatedPlaylists = useMemo(() => settings.showDemoMusic ? CURATED_PLAYLISTS : [], [settings.showDemoMusic]);
 
   const allTracks = useMemo(() => {
     const seenIds = new Set<string>();
     const seenUris = new Set<string>();
     const combined: Track[] = [];
 
-    for (const raw of [...importedTracks, ...deviceTracks, ...demoTracks]) {
+    for (const raw of [...importedTracks, ...deviceTracks]) {
       if (!isTrackVisible(raw, settings)) continue;
       if (seenIds.has(raw.id)) continue;
       if (typeof raw.audioSource === 'object' && raw.audioSource?.uri) {
@@ -150,7 +177,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       );
     }
     return combined;
-  }, [importedTracks, deviceTracks, durationOverrides, demoTracks, settings]);
+  }, [importedTracks, deviceTracks, durationOverrides, settings]);
 
   const trackMap = useMemo(() => {
     const map = new Map<string, Track>();
@@ -163,6 +190,11 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const localTracks = useMemo(
     () => allTracks.filter((t) => t.sourceKind !== 'demo'),
     [allTracks],
+  );
+
+  const visibleFolders = useMemo(
+    () => groupTracksByFolder(localTracks),
+    [localTracks],
   );
 
   const likedSet = useMemo(() => new Set(likedIds), [likedIds]);
@@ -180,35 +212,49 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     [recentlyPlayedIds, trackMap],
   );
 
+  const hydratedCustomPlaylists = useMemo(
+    () =>
+      customPlaylists.map((pl) => {
+        if (pl.coverArtwork) return pl;
+        const firstArt = pl.trackIds
+          .map((id) => trackMap.get(id)?.artwork)
+          .find((art) => Boolean(art));
+        return firstArt ? { ...pl, coverArtwork: firstArt } : pl;
+      }),
+    [customPlaylists, trackMap],
+  );
+
   const systemPlaylists = useMemo<Playlist[]>(() => {
     const likedPlaylist: Playlist = {
       id: 'liked',
       title: 'Liked Songs',
       subtitle: 'Favorites • Always Ready',
-      description: 'All the tracks you hearted across your library and local device.',
-      trackIds: likedIds,
+      description: 'All the tracks you hearted across your device library.',
+      trackIds: likedTracks.map((t) => t.id),
       isSystem: true,
       accentColor: '#4F359B',
       secondaryColor: '#1ED760',
+      coverArtwork: likedTracks[0]?.artwork ?? null,
       createdAt: 0,
     };
     const devicePlaylist: Playlist = {
       id: 'device',
       title: 'On-Device Audio',
       subtitle: 'Local Storage & Imported',
-      description: 'Audio tracks scanned from your phone or imported, including WebM and other video-labelled containers.',
+      description: 'Audio tracks scanned from your phone or imported directly.',
       trackIds: localTracks.map((t) => t.id),
       isSystem: true,
       accentColor: '#0096C7',
       secondaryColor: '#1ED760',
+      coverArtwork: localTracks.find((t) => Boolean(t.artwork))?.artwork ?? null,
       createdAt: 0,
     };
     return [likedPlaylist, devicePlaylist];
-  }, [likedIds, localTracks]);
+  }, [likedTracks, localTracks]);
 
   const allPlaylists = useMemo(
-    () => [...systemPlaylists, ...customPlaylists, ...curatedPlaylists],
-    [systemPlaylists, customPlaylists, curatedPlaylists],
+    () => [...systemPlaylists, ...hydratedCustomPlaylists],
+    [systemPlaylists, hydratedCustomPlaylists],
   );
 
   const isLiked = useCallback((trackId: string) => likedSet.has(trackId), [likedSet]);
@@ -244,6 +290,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           isSystem: true,
           accentColor: '#7B2CBF',
           secondaryColor: '#00F5D4',
+          coverArtwork: recentTracks[0]?.artwork ?? null,
           createdAt: 0,
         };
       }
@@ -251,46 +298,39 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         return {
           id: 'all',
           title: 'All Music',
-          subtitle: 'Complete Catalog',
-          description: 'Every bundled track and local file in your library.',
+          subtitle: 'Complete Library',
+          description: 'Every scanned and imported song in your library.',
           trackIds: allTracks.map((t) => t.id),
           isSystem: true,
           accentColor: '#1ED760',
           secondaryColor: '#0096C7',
-          createdAt: 0,
-        };
-      }
-      if (id.startsWith('genre:')) {
-        const genreName = decodeURIComponent(id.slice(6));
-        const genreMeta = BROWSE_GENRES.find(
-          (g) => g.id.toLowerCase() === genreName.toLowerCase(),
-        );
-        const matching = allTracks.filter(
-          (t) => t.genre.toLowerCase() === genreName.toLowerCase(),
-        );
-        return {
-          id,
-          title: genreMeta?.title ?? genreName,
-          subtitle: genreMeta?.subtitle ?? 'Genre Mix',
-          description: `Curated ${genreMeta?.title ?? genreName} tracks ready for offline playback.`,
-          trackIds: matching.map((t) => t.id),
-          isSystem: true,
-          accentColor: genreMeta?.color ?? '#1ED760',
-          secondaryColor: genreMeta?.secondaryColor ?? '#0A0A0D',
-          coverArtwork: matching[0]?.artwork ?? null,
+          coverArtwork: allTracks.find((t) => Boolean(t.artwork))?.artwork ?? null,
           createdAt: 0,
         };
       }
       if (id.startsWith('folder:')) {
-        const path = decodeURIComponent(id.slice(7));
-        const matching = deviceTracks.filter((track) => (track.folder ?? 'Device Audio') === path);
-        return { id, title: path.split('/').filter(Boolean).pop() ?? path, subtitle: 'Device Folder',
-          description: path, trackIds: matching.map((track) => track.id), isSystem: true,
-          accentColor: '#0096C7', secondaryColor: '#1ED760', createdAt: 0 };
+        const decoded = decodeURIComponent(id.slice(7));
+        const normalized = normalizeFolderPath(decoded);
+        const matching = localTracks.filter(
+          (track) => normalizeFolderPath(track.folder) === normalized,
+        );
+        const artworkTrack = matching.find((t) => Boolean(t.artwork)) ?? matching[0];
+        return {
+          id,
+          title: getFolderDisplayName(normalized),
+          subtitle: 'Android Storage Folder',
+          description: normalized,
+          trackIds: matching.map((track) => track.id),
+          isSystem: true,
+          accentColor: artworkTrack?.primaryColor ?? '#0096C7',
+          secondaryColor: artworkTrack?.secondaryColor ?? '#1ED760',
+          coverArtwork: artworkTrack?.artwork ?? null,
+          createdAt: 0,
+        };
       }
       return allPlaylists.find((p) => p.id === id);
     },
-    [allPlaylists, allTracks, recentlyPlayedIds, deviceTracks],
+    [allPlaylists, allTracks, localTracks, recentTracks, recentlyPlayedIds],
   );
 
   const getPlaylistTracks = useCallback(
@@ -348,6 +388,38 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         if (p.id !== playlistId) return p;
         if (p.trackIds.includes(trackId)) return p;
         return { ...p, trackIds: [...p.trackIds, trackId] };
+      });
+      StorageService.setCustomPlaylists(next);
+      return next;
+    });
+  }, []);
+
+  const toggleTrackInPlaylist = useCallback((playlistId: string, trackId: string) => {
+    setCustomPlaylists((prev) => {
+      const next = prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        const exists = p.trackIds.includes(trackId);
+        return {
+          ...p,
+          trackIds: exists
+            ? p.trackIds.filter((id) => id !== trackId)
+            : [...p.trackIds, trackId],
+        };
+      });
+      StorageService.setCustomPlaylists(next);
+      return next;
+    });
+  }, []);
+
+  const addTracksToPlaylist = useCallback((playlistId: string, trackIds: string[]) => {
+    if (trackIds.length === 0) return;
+    setCustomPlaylists((prev) => {
+      const next = prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        const existing = new Set(p.trackIds);
+        const fresh = trackIds.filter((id) => !existing.has(id));
+        if (fresh.length === 0) return p;
+        return { ...p, trackIds: [...p.trackIds, ...fresh] };
       });
       StorageService.setCustomPlaylists(next);
       return next;
@@ -509,7 +581,6 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     () => ({
       isHydrated,
       allTracks,
-      demoTracks,
       deviceTracks,
       importedTracks,
       localTracks,
@@ -517,8 +588,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       likedTracks,
       recentlyPlayedIds,
       recentTracks,
-      curatedPlaylists,
-      customPlaylists,
+      customPlaylists: hydratedCustomPlaylists,
       allPlaylists,
       recentSearches,
       isScanning,
@@ -528,6 +598,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       settings,
       updateSettings,
       folders,
+      visibleFolders,
       permissionState,
       scanMessage,
       isLiked,
@@ -540,6 +611,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       renamePlaylist,
       deletePlaylist,
       addTrackToPlaylist,
+      toggleTrackInPlaylist,
+      addTracksToPlaylist,
       removeTrackFromPlaylist,
       addRecentSearch,
       clearRecentSearches,
@@ -557,7 +630,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       likedTracks,
       recentlyPlayedIds,
       recentTracks,
-      customPlaylists,
+      hydratedCustomPlaylists,
       allPlaylists,
       recentSearches,
       isScanning,
@@ -567,8 +640,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       settings,
       updateSettings,
       folders,
-      demoTracks,
-      curatedPlaylists,
+      visibleFolders,
       permissionState,
       scanMessage,
       isLiked,
@@ -581,6 +653,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       renamePlaylist,
       deletePlaylist,
       addTrackToPlaylist,
+      toggleTrackInPlaylist,
+      addTracksToPlaylist,
       removeTrackFromPlaylist,
       addRecentSearch,
       clearRecentSearches,

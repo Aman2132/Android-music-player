@@ -8,8 +8,7 @@ import { useLibrary } from '@/context/LibraryContext';
 import { Colors } from '@/theme/tokens';
 import type { LibrarySettings } from '@/types/music';
 
-const toggles: { key: keyof Pick<LibrarySettings, 'showDemoMusic' | 'autoRefresh' | 'hideRecordings' | 'hideRingtones' | 'hideWhatsAppAudio'>; title: string; detail: string }[] = [
-  { key: 'showDemoMusic', title: 'Show demo music', detail: 'Include the eight bundled samples and their curated mixes.' },
+const toggles: { key: keyof Pick<LibrarySettings, 'autoRefresh' | 'hideRecordings' | 'hideRingtones' | 'hideWhatsAppAudio'>; title: string; detail: string }[] = [
   { key: 'autoRefresh', title: 'Refresh library automatically', detail: 'Check for changed audio when the app opens, returns to the foreground, or storage changes.' },
   { key: 'hideRecordings', title: 'Hide voice recordings', detail: 'Use Android recording labels and common recording folder names.' },
   { key: 'hideRingtones', title: 'Hide ringtones and alerts', detail: 'Exclude audio marked as a ringtone, notification, or alarm, and their common folders.' },
