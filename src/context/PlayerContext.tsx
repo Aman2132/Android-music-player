@@ -43,7 +43,8 @@ interface PlayerContextValue {
   playList: (tracks: Track[], startIndex?: number, sourceLabel?: string, shuffled?: boolean) => void;
   togglePlayPause: () => void;
   playNext: (autoAdvance?: boolean) => void;
-  playPrevious: () => void;
+  playPrevious: (skipToPreviousTrack?: boolean) => void;
+  setVoiceDucked: (ducked: boolean) => void;
   seekTo: (seconds: number) => void;
   toggleShuffle: () => void;
   cycleRepeatMode: () => void;
@@ -101,6 +102,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
   const [playbackRate, setPlaybackRateState] = useState(1.0);
   const [volume, setVolumeState] = useState(1.0);
+  const voiceDuckedRef = useRef(false);
+  const volumeRef = useRef(volume);
+  const setVoiceDucked = useCallback((ducked: boolean) => {
+    voiceDuckedRef.current = ducked;
+    try { Reflect.set(playlist, 'volume', volumeRef.current * (ducked ? 0.2 : 1)); } catch { /* Playlist may be unloading. */ }
+  }, [playlist]);
   const [eqPreset, setEqPresetState] = useState<EqPresetId>('flat');
   const [sleepTimer, setSleepTimerState] = useState<SleepTimerOption>(null);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
@@ -186,7 +193,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const applyAudioProps = useCallback(
     (vol: number, rate: number, loop: RepeatMode) => {
       try {
-        Reflect.set(playlist, 'volume', vol);
+        Reflect.set(playlist, 'volume', vol * (voiceDuckedRef.current ? 0.2 : 1));
         Reflect.set(playlist, 'playbackRate', rate);
         Reflect.set(playlist, 'loop', repeatToLoopMode(loop));
       } catch {
@@ -379,6 +386,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setEqPresetState(prefs.eqPreset);
       setPlaybackRateState(prefs.playbackRate);
       setVolumeState(prefs.volume);
+      volumeRef.current = prefs.volume;
       applyAudioProps(prefs.volume, prefs.playbackRate, prefs.repeatMode);
       prefsLoadedRef.current = true;
     });
@@ -575,10 +583,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     [queue, currentIndex, repeatMode, playlist, runSuppressed, syncLockScreen, recordPlay],
   );
 
-  const playPrevious = useCallback(() => {
+  const playPrevious = useCallback((skipToPreviousTrack = false) => {
     if (queue.length === 0) return;
     triggerHaptic();
-    if (status.currentTime > 3) {
+    if (!skipToPreviousTrack && status.currentTime > 3) {
       playlist.seekTo(0).catch(() => {});
       return;
     }
@@ -833,8 +841,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     (vol: number) => {
       const clamped = Math.max(0, Math.min(1, vol));
       setVolumeState(clamped);
+      volumeRef.current = clamped;
       try {
-        Reflect.set(playlist, 'volume', clamped);
+        Reflect.set(playlist, 'volume', clamped * (voiceDuckedRef.current ? 0.2 : 1));
       } catch {
         // Ignore if source not yet loaded
       }
@@ -970,6 +979,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       togglePlayPause,
       playNext,
       playPrevious,
+      setVoiceDucked,
       seekTo,
       toggleShuffle,
       cycleRepeatMode,
@@ -1008,6 +1018,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       togglePlayPause,
       playNext,
       playPrevious,
+      setVoiceDucked,
       seekTo,
       toggleShuffle,
       cycleRepeatMode,

@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.riffvoice'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.riffvoice'
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation 'com.alphacephei:vosk-android:0.3.75@aar'
+  implementation 'net.java.dev.jna:jna:5.18.1@aar'
+  implementation 'androidx.core:core-ktx:1.15.0'
+  testImplementation 'junit:junit:4.13.2'
+}

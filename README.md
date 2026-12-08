@@ -72,12 +72,59 @@ npx expo start --web
 ```
 
 On Windows, `plugins/withWindowsNativePaths.js` shortens native object paths and
-places the app's CMake cache in `.cxx` to avoid Ninja's Windows path limit.
+places the app's CMake cache under `~/.c/<hash>` to avoid Ninja's Windows
+path limit, including release builds for 32-bit Android.
 After pulling changes to config plugins, run
 `npx expo prebuild --platform android --no-install` before rebuilding with
 `npx expo run:android`. See [Reanimated's Windows build guide](https://docs.swmansion.com/react-native-reanimated/docs/guides/building-on-windows/).
 
 ## Verification
+
+### Riff voice control (Android, English)
+
+Open **Your Library → settings → Riff voice control**. Download the offline
+English model once, choose a song, connect your headset, and enable Riff while
+the app is visible. Say **“Riff”**, wait for the tone, then say **“next”** or
+**“previous”**. “Riff next” and “Riff play previous” also work in one utterance.
+Voice “previous” always selects the previous song; the existing previous button
+still restarts the current song after three seconds. “Cancel” cancels listening.
+
+Music drops to 20% of your selected volume during the seven-second command window.
+Your volume preference is preserved and restored after a command, timeout, stop,
+or error. Uncertain or unsupported commands do not change songs. Listening runs
+in an explicit microphone foreground service with a **Stop Riff** notification
+action and continues with the screen locked. It does not auto-enable on launch,
+restart after process death, or survive dismissing the app from recent tasks.
+
+The recognizer uses Vosk 0.3.75 and the Apache-2.0 licensed
+[small US English 0.15 model](https://alphacephei.com/vosk/models). The model is a
+one-time ~40 MB HTTPS download, checksum verified and installed in app-private,
+non-backed-up storage; it is excluded from the APK. The Vosk/JNA runtime itself
+does increase the native binary size. Recognition runs locally without saving or
+uploading microphone audio or transcripts. Continuous recognition uses extra
+battery and model memory. This is a constrained speech-recognition prototype,
+not a trained, noise-validated keyword detector.
+
+**Use headset microphone** requires an actual headset input and stops Riff if it
+disconnects. Bluetooth can switch to a bidirectional call profile, reducing music
+quality for the duration of voice mode; disabling Riff restores the prior audio
+mode. Turn the option off to test with the phone microphone. Device routing,
+phone-call interruptions, muffled speech, and wind noise require physical-device
+testing; software cannot recover speech that never reaches the microphone.
+Test while stationary with the actual helmet and earbuds before relying on it.
+
+This feature needs a new native Android build, not an OTA update or Expo Go:
+
+```bash
+npx expo prebuild --platform android --no-install
+npx expo run:android
+```
+
+Native command-gate tests (from `android/`):
+
+```bash
+./gradlew :riff-voice:testDebugUnitTest
+```
 
 ```bash
 npx tsc --noEmit

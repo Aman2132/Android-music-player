@@ -278,10 +278,13 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     setLikedIds((prev) => {
       const exists = prev.includes(trackId);
       const next = exists ? prev.filter((id) => id !== trackId) : [trackId, ...prev];
-      StorageService.setLikedIds(next);
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    if (isHydrated) void StorageService.setLikedIds(likedIds);
+  }, [isHydrated, likedIds]);
 
   const recordPlay = useCallback((trackId: string) => {
     setRecentlyPlayedIds((prev) => {

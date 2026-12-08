@@ -4,6 +4,7 @@ import { FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScanStatus } from '@/components/ScanStatus';
+import { RiffSettings } from '@/components/RiffSettings';
 import { useLibrary } from '@/context/LibraryContext';
 import { Colors } from '@/theme/tokens';
 import type { LibrarySettings } from '@/types/music';
@@ -29,6 +30,7 @@ export default function LibrarySettingsScreen() {
       </View>
       <FlatList data={folders} keyExtractor={(folder) => folder.path} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         ListHeaderComponent={<>
+          <RiffSettings />
           {toggles.map(({ key, title, detail }) => <View key={key} style={styles.setting}>
             <View style={styles.text}><Text style={styles.label}>{title}</Text><Text style={styles.detail}>{detail}</Text></View>
             <Switch disabled={!isHydrated} value={settings[key]} onValueChange={(value) => updateSettings({ [key]: value })} trackColor={{ true: Colors.accent }} accessibilityLabel={title} />

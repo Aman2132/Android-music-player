@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LibraryProvider } from '@/context/LibraryContext';
 import { PlayerProvider } from '@/context/PlayerContext';
+import { RiffProvider } from '@/context/RiffContext';
 import { Colors } from '@/theme/tokens';
 
 export default function RootLayout() {
@@ -14,6 +15,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <LibraryProvider>
           <PlayerProvider>
+            <RiffProvider>
             <StatusBar style="light" />
             <Stack
               screenOptions={{
@@ -38,6 +40,7 @@ export default function RootLayout() {
                 }}
               />
             </Stack>
+            </RiffProvider>
           </PlayerProvider>
         </LibraryProvider>
       </SafeAreaProvider>
