@@ -144,7 +144,7 @@ export default function LibraryScreen() {
             return (
               <Pressable
                 key={item.id}
-                onPress={() => setTab(item.id)}
+                onPress={() => item.id === 'liked' ? router.navigate('/liked') : setTab(item.id)}
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>

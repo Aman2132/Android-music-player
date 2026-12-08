@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { usePlayer } from '@/context/PlayerContext';
 import { riffNative, startRiff, type RiffStatus } from '@/services/riffVoice';
+import { StorageService } from '@/services/storage';
 
 interface RiffContextValue {
   status: RiffStatus;
@@ -21,10 +22,25 @@ export function RiffProvider({ children }: { children: React.ReactNode }) {
   const { currentTrack, playNext, playPrevious, setVoiceDucked } = usePlayer();
   const [status, setStatus] = useState<RiffStatus>({ phase: 'off', message: 'Riff is off', modelReady: false });
   const [busy, setBusy] = useState(false);
-  const [headset, setHeadset] = useState(true);
+  const [headset, setHeadsetState] = useState(true);
+  const headsetEditedRef = useRef(false);
   const actions = useRef({ currentTrack, playNext, playPrevious });
   actions.current = { currentTrack, playNext, playPrevious };
   const busyRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void StorageService.getRiffPrefs().then((prefs) => {
+      if (active && !headsetEditedRef.current) setHeadsetState(prefs.headset);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const setHeadset = useCallback((value: boolean) => {
+    headsetEditedRef.current = true;
+    setHeadsetState(value);
+    void StorageService.setRiffPrefs({ headset: value });
+  }, []);
 
   useEffect(() => {
     if (!riffNative) return;

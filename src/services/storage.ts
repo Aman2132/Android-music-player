@@ -15,7 +15,16 @@ const KEYS = {
   DEVICE_TRACKS: '@resonance/device_tracks_v1',
   LIBRARY_SETTINGS: '@resonance/library_settings_v1',
   PLAYER_SESSION: '@resonance/player_session_v1',
+  RIFF_PREFS: '@resonance/riff_prefs_v1',
 } as const;
+
+export interface RiffPrefs {
+  headset: boolean;
+}
+
+const DEFAULT_RIFF_PREFS: RiffPrefs = {
+  headset: true,
+};
 
 export interface PlayerPrefs {
   shuffle: boolean;
@@ -109,4 +118,10 @@ export const StorageService = {
 
   getPlayerPrefs: () => readJson<PlayerPrefs>(KEYS.PLAYER_PREFS, DEFAULT_PREFS),
   setPlayerPrefs: (prefs: PlayerPrefs) => writeJson(KEYS.PLAYER_PREFS, prefs),
+
+  getRiffPrefs: async (): Promise<RiffPrefs> => ({
+    ...DEFAULT_RIFF_PREFS,
+    ...await readJson<Partial<RiffPrefs>>(KEYS.RIFF_PREFS, {}),
+  }),
+  setRiffPrefs: (prefs: RiffPrefs) => writeJson(KEYS.RIFF_PREFS, prefs),
 };

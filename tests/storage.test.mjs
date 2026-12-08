@@ -43,7 +43,20 @@ test('failed cache writes preserve the previous complete library', async () => {
   assert.equal((await storage(files).getDeviceTracks())[0].id, 'saved');
 });
 
+test('manual liked-song order survives a fresh launch including hidden song IDs', async () => {
+  const legacy = new Map();
+  await storage(new Map(), legacy).setLikedIds(['b', 'hidden', 'a']);
+  assert.deepEqual(await storage(new Map(), legacy).getLikedIds(), ['b', 'hidden', 'a']);
+});
+
 test('legacy imported tracks remain available before the first file cache is written', async () => {
   const legacy = new Map([['@resonance/imported_tracks_v1', JSON.stringify([{ id: 'legacy-import' }])]]);
   assert.equal((await storage(new Map(), legacy).getImportedTracks())[0].id, 'legacy-import');
+});
+
+test('riff headset preference defaults to true and persists across restarts', async () => {
+  const legacy = new Map();
+  assert.deepEqual(await storage(new Map(), legacy).getRiffPrefs(), { headset: true });
+  await storage(new Map(), legacy).setRiffPrefs({ headset: false });
+  assert.deepEqual(await storage(new Map(), legacy).getRiffPrefs(), { headset: false });
 });

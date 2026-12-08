@@ -52,4 +52,27 @@ class CommandGateTest {
     assertEquals("cancel", gate.accept(words("cancel"), 4000).command)
     assertEquals(0L, gate.deadline)
   }
+
+  @Test fun leadingNoiseBeforeWakeWordStillWakes() {
+    val gate = CommandGate()
+    val noiseOnly = gate.accept(words("[unk]"), 1000)
+    assertFalse(noiseOnly.wake)
+    assertNull(noiseOnly.command)
+
+    val noisyWake = gate.accept(words("[unk] riff"), 2000)
+    assertTrue(noisyWake.wake)
+    assertEquals(9000L, gate.deadline)
+
+    assertTrue(gate.expire(9000))
+    val noisyHeyWake = gate.accept(words("[unk] hey riff"), 10000)
+    assertTrue(noisyHeyWake.wake)
+
+    val noisySingle = gate.accept(words("[unk] riff next"), 20000)
+    assertTrue(noisySingle.wake)
+    assertEquals("next", noisySingle.command)
+
+    val noisyCommand = gate.accept(words("riff [unk] next"), 25000)
+    assertTrue(noisyCommand.wake)
+    assertNull(noisyCommand.command)
+  }
 }

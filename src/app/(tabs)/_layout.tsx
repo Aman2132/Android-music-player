@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MiniPlayer } from '@/components/MiniPlayer';
 import { Colors, TAB_BAR_HEIGHT } from '@/theme/tokens';
 
-type TabRouteName = 'index' | 'search' | 'library';
+type TabRouteName = 'index' | 'search' | 'liked' | 'library';
 
 const TAB_META: Record<
   TabRouteName,
@@ -20,6 +20,7 @@ const TAB_META: Record<
 > = {
   index: { label: 'Home', activeIcon: 'home', inactiveIcon: 'home-outline' },
   search: { label: 'Search', activeIcon: 'search', inactiveIcon: 'search-outline' },
+  liked: { label: 'Liked', activeIcon: 'heart', inactiveIcon: 'heart-outline' },
   library: {
     label: 'Your Library',
     activeIcon: 'library',
@@ -102,6 +103,7 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="search" options={{ title: 'Search' }} />
+      <Tabs.Screen name="liked" options={{ title: 'Liked Songs' }} />
       <Tabs.Screen name="library" options={{ title: 'Your Library' }} />
     </Tabs>
   );

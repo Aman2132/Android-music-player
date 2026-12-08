@@ -18,6 +18,27 @@ internal object RiffModel {
   fun directory(context: Context) = File(context.noBackupFilesDir, "riff/$NAME")
   fun ready(context: Context) = File(directory(context), ".ready").isFile
 
+  private fun openHttps(initialUrl: String): HttpsURLConnection {
+    var current = URL(initialUrl)
+    for (hop in 0 until 5) {
+      check(current.protocol == "https") { "Model download requires HTTPS" }
+      val connection = current.openConnection() as HttpsURLConnection
+      connection.connectTimeout = 20000
+      connection.readTimeout = 20000
+      connection.instanceFollowRedirects = false
+      val code = connection.responseCode
+      if (code in listOf(301, 302, 303, 307, 308)) {
+        val location = connection.getHeaderField("Location")
+        connection.disconnect()
+        check(!location.isNullOrBlank()) { "Model download failed ($code)" }
+        current = URL(current, location)
+        continue
+      }
+      return connection
+    }
+    throw IllegalStateException("Too many redirects while downloading speech model")
+  }
+
   fun prepare(context: Context) {
     if (ready(context)) return
     check(downloading.compareAndSet(false, true)) { "A speech-model download is already running" }
@@ -27,10 +48,7 @@ internal object RiffModel {
     val staging = File(root, "extracting")
     try {
       RiffEvents.state("downloading", "Downloading offline English model (40 MB)…")
-      val connection = URL(MODEL_URL).openConnection() as HttpsURLConnection
-      connection.connectTimeout = 20000
-      connection.readTimeout = 20000
-      connection.instanceFollowRedirects = false
+      val connection = openHttps(MODEL_URL)
       try {
         check(connection.responseCode == 200) { "Model download failed (${connection.responseCode})" }
         val digest = MessageDigest.getInstance("SHA-256")

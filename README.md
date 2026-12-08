@@ -9,6 +9,7 @@ A Spotify-inspired, OLED dark-mode Android music player built with **React Nativ
   - Scans Android `MediaStore` (`expo-media-library` with granular `audio` permission) for MP3, M4A, FLAC, OGG, and WAV files.
   - Supports manual multi-file import (`expo-document-picker`) directly from device storage or Downloads.
 - **Spotify-Grade Navigation & UI**:
+  - **Liked Songs**: Dedicated bottom tab with a saved manual order. Press and hold any song to enter sorting mode, drag songs into place, then drag other songs immediately without holding again. Tap **Done** to return to playback. Drag near the list edges to scroll through long lists; order is saved after every drop and restored on launch.
   - **Home**: Ambient color-matched hero, filter chips, 2×3 quick-access grid, Recently Played carousel, Curated Mixes, and local scanner banner.
   - **Search**: Instant live filtering across songs, artists, albums, and playlists, recent search chips, and 2-column Browse All genre cards.
   - **Your Library**: Pinned Liked Songs & On-Device Audio, custom playlist creation/renaming/deletion, artist grouping, and A–Z sorting.

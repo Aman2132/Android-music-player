@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -59,6 +59,8 @@ export default function PlaylistDetailScreen() {
     () => (playlist ? getPlaylistTracks(playlist) : []),
     [playlist, getPlaylistTracks],
   );
+
+  if (id === 'liked') return <Redirect href="/liked" />;
 
   if (!playlist) {
     return (

@@ -29,8 +29,5 @@ export async function startRiff(headset: boolean) {
   if (result[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] !== PermissionsAndroid.RESULTS.GRANTED) {
     throw new Error('Allow microphone access in Android Settings to use Riff.');
   }
-  if (headset && Number(Platform.Version) >= 31 && result[PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT] !== PermissionsAndroid.RESULTS.GRANTED) {
-    throw new Error('Allow Nearby devices access to use the headset microphone.');
-  }
   await riffNative.start(headset);
 }

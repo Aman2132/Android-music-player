@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { GestureResponderEvent } from 'react-native';
 
 import { Artwork } from '@/components/Artwork';
 import { Visualizer } from '@/components/Visualizer';
@@ -15,6 +16,12 @@ interface TrackRowProps {
   showIndex?: boolean;
   onPress: () => void;
   onMorePress?: (track: Track) => void;
+  onLongPress?: () => void;
+  onPressIn?: (event: GestureResponderEvent) => void;
+  sorting?: boolean;
+  dragging?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }
 
 export function TrackRow({
@@ -23,6 +30,12 @@ export function TrackRow({
   showIndex = false,
   onPress,
   onMorePress,
+  onLongPress,
+  onPressIn,
+  sorting = false,
+  dragging = false,
+  onMoveUp,
+  onMoveDown,
 }: TrackRowProps) {
   const { isLiked, toggleLike } = useLibrary();
   const { currentTrack, isPlaying } = usePlayer();
@@ -33,11 +46,24 @@ export function TrackRow({
   return (
     <Pressable
       onPress={onPress}
-      disabled={track.available === false}
+      onLongPress={onLongPress}
+      onPressIn={onPressIn}
+      delayLongPress={400}
+      disabled={!onLongPress && !sorting && track.available === false}
+      accessibilityHint={sorting ? 'Drag to reorder. Use accessibility actions to move up or down.' : onLongPress ? 'Press and hold to sort liked songs.' : undefined}
+      accessibilityActions={sorting ? [
+        ...(onMoveUp ? [{ name: 'increment', label: 'Move up' }] : []),
+        ...(onMoveDown ? [{ name: 'decrement', label: 'Move down' }] : []),
+      ] : undefined}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'increment') onMoveUp?.();
+        if (event.nativeEvent.actionName === 'decrement') onMoveDown?.();
+      }}
       accessibilityLabel={`${track.title}${track.available === false ? ', unavailable' : ''}`}
       style={({ pressed }) => [
         styles.row,
         isActive && styles.activeRow,
+        dragging && styles.draggingRow,
         pressed && styles.pressedRow,
         track.available === false && { opacity: 0.45 },
       ]}
@@ -89,7 +115,11 @@ export function TrackRow({
         </View>
       </View>
 
-      <Pressable
+      {sorting ? (
+        <View style={styles.actionBtn} pointerEvents="none">
+          <Ionicons name="reorder-three" size={28} color={Colors.accent} />
+        </View>
+      ) : <Pressable
         onPress={(e) => {
           e.stopPropagation();
           toggleLike(track.id);
@@ -103,9 +133,9 @@ export function TrackRow({
           size={20}
           color={liked ? Colors.accent : Colors.textMuted}
         />
-      </Pressable>
+      </Pressable>}
 
-      {onMorePress && (
+      {!sorting && onMorePress && (
         <Pressable
           onPress={(e) => {
             e.stopPropagation();
@@ -133,6 +163,10 @@ const styles = StyleSheet.create({
   },
   activeRow: {
     backgroundColor: 'rgba(30, 215, 96, 0.08)',
+  },
+  draggingRow: {
+    backgroundColor: Colors.surfaceHighlight,
+    elevation: 8,
   },
   pressedRow: {
     backgroundColor: 'rgba(255, 255, 255, 0.06)',

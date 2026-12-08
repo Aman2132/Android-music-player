@@ -44,3 +44,8 @@ example
 # generated native folders
 /ios
 /android
+
+# Local release artifacts and interaction-check output
+/releases/
+/release-build*.log
+/.playwright-mcp/

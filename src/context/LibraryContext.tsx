@@ -6,6 +6,7 @@ import { BROWSE_GENRES, CURATED_PLAYLISTS, DEMO_TRACKS, DEVICE_COLOR_PALETTES } 
 import { checkImportedTracks, pickAudioFilesAsync, scanDeviceAudioAsync } from '@/services/deviceLibrary';
 import { DEFAULT_LIBRARY_SETTINGS, isTrackVisible, reconcileDeviceTracks } from '@/services/libraryRules';
 import { StorageService } from '@/services/storage';
+import { reorderLikedIds } from '@/services/likedOrder';
 import type { LibrarySettings, Playlist, ScanProgress, Track } from '@/types/music';
 
 interface LibraryContextValue {
@@ -34,6 +35,7 @@ interface LibraryContextValue {
   scanMessage: string | null;
   isLiked: (trackId: string) => boolean;
   toggleLike: (trackId: string) => void;
+  reorderLikedTracks: (trackIds: string[]) => void;
   recordPlay: (trackId: string) => void;
   getTrackById: (trackId: string) => Track | undefined;
   getPlaylistById: (id: string) => Playlist | undefined;
@@ -217,10 +219,17 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     setLikedIds((prev) => {
       const exists = prev.includes(trackId);
       const next = exists ? prev.filter((id) => id !== trackId) : [trackId, ...prev];
-      StorageService.setLikedIds(next);
       return next;
     });
   }, []);
+
+  const reorderLikedTracks = useCallback((trackIds: string[]) => {
+    setLikedIds((previous) => reorderLikedIds(previous, trackIds));
+  }, []);
+
+  useEffect(() => {
+    if (isHydrated) void StorageService.setLikedIds(likedIds);
+  }, [isHydrated, likedIds]);
 
   const recordPlay = useCallback((trackId: string) => {
     setRecentlyPlayedIds((prev) => {
@@ -528,6 +537,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       scanMessage,
       isLiked,
       toggleLike,
+      reorderLikedTracks,
       recordPlay,
       getTrackById,
       getPlaylistById,
@@ -569,6 +579,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       scanMessage,
       isLiked,
       toggleLike,
+      reorderLikedTracks,
       recordPlay,
       getTrackById,
       getPlaylistById,

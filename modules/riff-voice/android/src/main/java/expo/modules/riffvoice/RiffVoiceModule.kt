@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.common.LifecycleState
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -23,12 +24,21 @@ class RiffVoiceModule : Module() {
     AsyncFunction("getStatus") {
       RiffEvents.snapshot + ("modelReady" to RiffModel.ready(requireNotNull(appContext.reactContext)))
     }
-    AsyncFunction("prepareModel") {
-      try { RiffModel.prepare(requireNotNull(appContext.reactContext)) }
-      catch (error: Exception) {
-        RiffEvents.state("off", error.message ?: "Could not prepare speech model")
-        throw error
+    AsyncFunction("prepareModel") { promise: Promise ->
+      val context = appContext.reactContext
+      if (context == null) {
+        promise.reject("ERR_RIFF", "No application context", null)
+        return@AsyncFunction
       }
+      Thread({
+        try {
+          RiffModel.prepare(context)
+          promise.resolve()
+        } catch (error: Exception) {
+          RiffEvents.state("off", error.message ?: "Could not prepare speech model")
+          promise.reject("ERR_RIFF", error.message ?: "Could not prepare speech model", error)
+        }
+      }, "RiffModelDownload").start()
     }
     // Cancellation must not queue behind the blocking download.
     Function("cancelDownload") { RiffModel.cancelled.set(true) }

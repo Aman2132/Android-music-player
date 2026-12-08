@@ -17,8 +17,9 @@ internal class CommandGate {
   fun accept(words: List<Word>, now: Long): Decision {
     expire(now)
     if (now < cooldownUntil || words.isEmpty()) return Decision()
-    val tokens = words.map { it.text }
-    val wakeIndex = if (tokens.first() == "hey") 1 else 0
+    val firstKnown = words.indexOfFirst { it.text != "[unk]" }
+    if (firstKnown < 0) return Decision()
+    val wakeIndex = if (words[firstKnown].text == "hey") firstKnown + 1 else firstKnown
     val wake = words.getOrNull(wakeIndex)?.let { it.text == "riff" && it.confidence >= 0.8 } == true
     if (deadline == 0L && !wake) return Decision()
     if (wake) deadline = now + 7000
