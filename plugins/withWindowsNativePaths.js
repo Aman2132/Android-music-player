@@ -20,8 +20,9 @@ if (System.getProperty('os.name').toLowerCase().contains('windows')) {
           // Hash long source paths so older Ninja works without Windows long paths.
           android.defaultConfig.externalNativeBuild.cmake.arguments.add('-DCMAKE_OBJECT_PATH_MAX=250')
           if (pluginId == 'com.android.application') {
-            // Leave enough room for generated Gesture Handler object filenames.
-            android.externalNativeBuild.cmake.buildStagingDirectory = new File(rootProject.projectDir.parentFile, '.cxx')
+            // Shorten staging path so CMake's MD5-hashed object paths stay under CMAKE_OBJECT_PATH_MAX (250).
+            def projectHash = String.format('%08x', rootProject.projectDir.absolutePath.hashCode()).substring(0, 6)
+            android.externalNativeBuild.cmake.buildStagingDirectory = new File(System.getProperty('user.home'), '.c/' + projectHash)
           }
         }
       }

@@ -3,7 +3,14 @@ import { AppState, Platform } from 'react-native';
 import * as MediaLibrary from 'expo-media-library';
 
 import { DEVICE_COLOR_PALETTES } from '@/data/catalog';
-import { checkImportedTracks, hasDeviceMediaPermissionAsync, pickAudioFilesAsync, scanDeviceAudioAsync } from '@/services/deviceLibrary';
+import {
+  checkImportedTracks,
+  enrichTracksMetadataAsync,
+  hasDeviceMediaPermissionAsync,
+  isVideoMediaUri,
+  pickAudioFilesAsync,
+  scanDeviceAudioAsync,
+} from '@/services/deviceLibrary';
 import {
   DEFAULT_LIBRARY_SETTINGS,
   getFolderDisplayName,
@@ -76,6 +83,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null);
   const [settings, setSettings] = useState<LibrarySettings>(DEFAULT_LIBRARY_SETTINGS);
   const scanController = useRef<AbortController | null>(null);
+  const enrichController = useRef<AbortController | null>(null);
   const scanCancelEpoch = useRef(0);
   const importBusy = useRef(false);
   const deviceTracksRef = useRef(deviceTracks);
@@ -123,11 +131,18 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         void StorageService.setCustomPlaylists(cleanPlaylists);
       }
 
+      const cleanDevice = device.filter(
+        (t) => !(typeof t.audioSource === 'object' && isVideoMediaUri(t.audioSource?.uri)),
+      );
+      if (cleanDevice.length !== device.length) {
+        void StorageService.setDeviceTracks(cleanDevice);
+      }
+
       setLikedIds(cleanLiked);
       setCustomPlaylists(cleanPlaylists);
       setRecentlyPlayedIds(cleanRecent);
       setImportedTracks(imported);
-      setDeviceTracks(device);
+      setDeviceTracks(cleanDevice);
       setSettings(preferences);
       setRecentSearches(searches);
       setIsHydrated(true);
@@ -458,6 +473,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   const runScan = useCallback(async (requestPermission: boolean) => {
     if (!isHydrated || scanController.current) return;
+    enrichController.current?.abort();
+    enrichController.current = null;
     const controller = new AbortController();
     scanController.current = controller;
     setIsScanning(true);
@@ -466,10 +483,14 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       const res = await scanDeviceAudioAsync({ signal: controller.signal,
         previous: deviceTracksRef.current, requestPermission, onProgress: setScanProgress });
       if (res.completed && !controller.signal.aborted) {
-        const next = reconcileDeviceTracks(deviceTracksRef.current, res.tracks);
+        const reconciled = reconcileDeviceTracks(deviceTracksRef.current, res.tracks);
+        const next = reconciled.filter(
+          (t) => !(typeof t.audioSource === 'object' && isVideoMediaUri(t.audioSource?.uri)),
+        );
         deviceTracksRef.current = next;
         setDeviceTracks(next);
         await StorageService.setDeviceTracks(next);
+
         const before = importedTracksRef.current;
         const imports = await checkImportedTracks(before);
         if (!importBusy.current && importedTracksRef.current === before) {
@@ -477,6 +498,28 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           setImportedTracks(imports);
           await StorageService.setImportedTracks(imports);
         }
+
+        const bgController = new AbortController();
+        enrichController.current = bgController;
+        void enrichTracksMetadataAsync(next, {
+          signal: bgController.signal,
+          onBatch: (updates) => {
+            if (bgController.signal.aborted || scanController.current) return;
+            setDeviceTracks((prev) => {
+              const updated = prev.map((t) => {
+                const patch = updates.get(t.id);
+                return patch ? { ...t, ...patch } : t;
+              });
+              deviceTracksRef.current = updated;
+              void StorageService.setDeviceTracks(updated).catch(() => {});
+              return updated;
+            });
+          },
+        }).finally(() => {
+          if (enrichController.current === bgController) {
+            enrichController.current = null;
+          }
+        });
       }
       if (!controller.signal.aborted) setPermissionState(res.permissionStatus);
       setScanMessage(res.message);
@@ -493,6 +536,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const cancelScan = useCallback(() => {
     scanCancelEpoch.current++;
     scanController.current?.abort();
+    enrichController.current?.abort();
     setScanMessage('Cancelling scan…');
   }, []);
 
@@ -529,7 +573,10 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; clearTimeout(timer); media.remove(); app.remove(); };
   }, [isHydrated, settings.autoRefresh, runScan]);
 
-  useEffect(() => () => scanController.current?.abort(), []);
+  useEffect(() => () => {
+    scanController.current?.abort();
+    enrichController.current?.abort();
+  }, []);
 
   const importAudioFiles = useCallback(async () => {
     if (importBusy.current || !isHydrated) return [];

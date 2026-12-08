@@ -13,14 +13,23 @@ import { Colors, hexToRgba } from '@/theme/tokens';
 export function MiniPlayer() {
   const router = useRouter();
   const { isLiked, toggleLike } = useLibrary();
-  const { currentTrack, isPlaying, position, duration, togglePlayPause, playNext } =
-    usePlayer();
+  const {
+    currentTrack,
+    isPlaying,
+    position,
+    duration,
+    togglePlayPause,
+    playNext,
+    playPrevious,
+  } = usePlayer();
 
   if (!currentTrack) return null;
 
   const liked = isLiked(currentTrack.id);
   const progress =
     duration > 0 ? Math.max(0, Math.min(1, position / duration)) : 0;
+  const primary = currentTrack.primaryColor || Colors.accent;
+  const secondary = currentTrack.secondaryColor || '#14141D';
 
   return (
     <View style={styles.outerDock}>
@@ -30,25 +39,25 @@ export function MiniPlayer() {
         accessibilityLabel={`Now playing ${currentTrack.title} by ${currentTrack.artist}. Open player`}
         style={({ pressed }) => [
           styles.islandShadow,
-          { shadowColor: currentTrack.primaryColor || Colors.accent },
+          { shadowColor: primary },
           pressed && { opacity: 0.96, transform: [{ scale: 0.99 }] },
         ]}
       >
         <View style={styles.islandShell}>
           <LinearGradient
             colors={[
-              hexToRgba(currentTrack.primaryColor, 0.36),
-              hexToRgba(currentTrack.secondaryColor, 0.16),
-              'rgba(14, 14, 21, 0.96)',
+              hexToRgba(primary, 0.42),
+              hexToRgba(secondary, 0.2),
+              'rgba(9, 9, 14, 0.98)',
             ]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
           <LinearGradient
-            colors={['rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0)']}
+            colors={['rgba(255, 255, 255, 0.16)', 'rgba(255, 255, 255, 0)']}
             start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 0.45 }}
+            end={{ x: 0.5, y: 0.42 }}
             style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
@@ -59,8 +68,8 @@ export function MiniPlayer() {
                 styles.artRing,
                 {
                   borderColor: isPlaying
-                    ? hexToRgba(Colors.accent, 0.8)
-                    : Colors.borderStrong,
+                    ? hexToRgba(Colors.accent, 0.85)
+                    : 'rgba(255, 255, 255, 0.22)',
                 },
               ]}
             >
@@ -68,8 +77,8 @@ export function MiniPlayer() {
                 source={currentTrack.artwork}
                 size={42}
                 borderRadius={21}
-                primaryColor={currentTrack.primaryColor}
-                secondaryColor={currentTrack.secondaryColor}
+                primaryColor={primary}
+                secondaryColor={secondary}
               />
             </View>
 
@@ -101,16 +110,34 @@ export function MiniPlayer() {
                 }}
                 hitSlop={8}
                 style={({ pressed }) => [
-                  styles.ghostCircleBtn,
+                  styles.heartBtn,
                   pressed && { opacity: 0.7 },
                 ]}
                 accessibilityLabel={liked ? 'Remove from Favorites' : 'Save to Favorites'}
               >
                 <Ionicons
                   name={liked ? 'heart' : 'heart-outline'}
-                  size={18}
-                  color={liked ? Colors.accent : '#FFFFFF'}
+                  size={17}
+                  color={liked ? Colors.accent : 'rgba(255, 255, 255, 0.85)'}
                 />
+              </Pressable>
+
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation();
+                  playPrevious();
+                }}
+                hitSlop={6}
+                style={({ pressed }) => [
+                  styles.skipCircleBtn,
+                  pressed && {
+                    transform: [{ scale: 0.93 }],
+                    backgroundColor: 'rgba(255,255,255,0.24)',
+                  },
+                ]}
+                accessibilityLabel="Previous track"
+              >
+                <Ionicons name="play-skip-back" size={16} color="#FFFFFF" />
               </Pressable>
 
               <Pressable
@@ -127,8 +154,8 @@ export function MiniPlayer() {
               >
                 <Ionicons
                   name={isPlaying ? 'pause' : 'play'}
-                  size={18}
-                  color="#0A0A0D"
+                  size={17}
+                  color="#08080D"
                   style={!isPlaying ? { marginLeft: 2 } : undefined}
                 />
               </Pressable>
@@ -138,14 +165,17 @@ export function MiniPlayer() {
                   e.stopPropagation();
                   playNext(false);
                 }}
-                hitSlop={8}
+                hitSlop={6}
                 style={({ pressed }) => [
-                  styles.nextCircleBtn,
-                  pressed && { transform: [{ scale: 0.93 }], backgroundColor: 'rgba(255,255,255,0.24)' },
+                  styles.skipCircleBtn,
+                  pressed && {
+                    transform: [{ scale: 0.93 }],
+                    backgroundColor: 'rgba(255,255,255,0.24)',
+                  },
                 ]}
                 accessibilityLabel="Next track"
               >
-                <Ionicons name="play-skip-forward" size={17} color="#FFFFFF" />
+                <Ionicons name="play-skip-forward" size={16} color="#FFFFFF" />
               </Pressable>
             </View>
           </View>
@@ -173,18 +203,18 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   islandShadow: {
-    borderRadius: 32,
+    borderRadius: 34,
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.42,
+    shadowOpacity: 0.45,
     shadowRadius: 18,
     elevation: 14,
   },
   islandShell: {
-    height: 68,
-    borderRadius: 32,
-    backgroundColor: '#0E0E15',
+    height: 70,
+    borderRadius: 34,
+    backgroundColor: '#08080D',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     overflow: 'hidden',
     justifyContent: 'space-between',
   },
@@ -193,8 +223,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 10,
-    paddingRight: 11,
-    gap: 10,
+    paddingRight: 10,
+    gap: 9,
   },
   artRing: {
     width: 46,
@@ -203,7 +233,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#09090D',
+    backgroundColor: '#06060A',
   },
   meta: {
     flex: 1,
@@ -231,21 +261,31 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     flexShrink: 0,
   },
-  ghostCircleBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  heartBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
+  skipCircleBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   playCircleBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
@@ -254,16 +294,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 6,
     elevation: 4,
-  },
-  nextCircleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.24)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   progressTrack: {
     height: 2.5,
