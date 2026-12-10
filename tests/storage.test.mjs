@@ -54,9 +54,9 @@ test('legacy imported tracks remain available before the first file cache is wri
   assert.equal((await storage(new Map(), legacy).getImportedTracks())[0].id, 'legacy-import');
 });
 
-test('riff headset preference defaults to true and persists across restarts', async () => {
+test('riff preferences default cleanly and persist across restarts', async () => {
   const legacy = new Map();
-  assert.deepEqual(await storage(new Map(), legacy).getRiffPrefs(), { headset: true });
-  await storage(new Map(), legacy).setRiffPrefs({ headset: false });
-  assert.deepEqual(await storage(new Map(), legacy).getRiffPrefs(), { headset: false });
+  assert.deepEqual(await storage(new Map(), legacy).getRiffPrefs(), { headset: true, voiceFeedback: true });
+  await storage(new Map(), legacy).setRiffPrefs({ headset: false, voiceFeedback: false });
+  assert.deepEqual(await storage(new Map(), legacy).getRiffPrefs(), { headset: false, voiceFeedback: false });
 });

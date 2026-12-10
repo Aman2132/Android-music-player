@@ -14,10 +14,10 @@ class CommandGateTest {
     assertEquals(0L, gate.deadline)
   }
 
-  @Test fun wakeDucksForSevenSecondsAndAcceptsOneCommand() {
+  @Test fun wakeDucksForTwoSecondsAndAcceptsOneCommand() {
     val gate = CommandGate()
     assertTrue(gate.accept(words("hey riff"), 1000).wake)
-    assertEquals(8000L, gate.deadline)
+    assertEquals(3000L, gate.deadline)
     assertEquals("next", gate.accept(words("play next"), 2000).command)
     assertEquals(0L, gate.deadline)
     assertNull(gate.accept(words("next"), 2200).command)
@@ -27,9 +27,9 @@ class CommandGateTest {
   @Test fun commandAfterDeadlineIsIgnored() {
     val gate = CommandGate()
     gate.accept(words("riff"), 1000)
-    assertFalse(gate.expire(7999))
-    assertTrue(gate.expire(8000))
-    assertNull(gate.accept(words("previous"), 8001).command)
+    assertFalse(gate.expire(2999))
+    assertTrue(gate.expire(3000))
+    assertNull(gate.accept(words("previous"), 3001).command)
   }
 
   @Test fun lowConfidenceAndAmbiguousSpeechNeverSkip() {
@@ -61,10 +61,10 @@ class CommandGateTest {
 
     val noisyWake = gate.accept(words("[unk] riff"), 2000)
     assertTrue(noisyWake.wake)
-    assertEquals(9000L, gate.deadline)
+    assertEquals(4000L, gate.deadline)
 
-    assertTrue(gate.expire(9000))
-    val noisyHeyWake = gate.accept(words("[unk] hey riff"), 10000)
+    assertTrue(gate.expire(4000))
+    val noisyHeyWake = gate.accept(words("[unk] hey riff"), 5000)
     assertTrue(noisyHeyWake.wake)
 
     val noisySingle = gate.accept(words("[unk] riff next"), 20000)
@@ -74,5 +74,31 @@ class CommandGateTest {
     val noisyCommand = gate.accept(words("riff [unk] next"), 25000)
     assertTrue(noisyCommand.wake)
     assertNull(noisyCommand.command)
+  }
+
+  @Test fun expandedPlaybackCommandsWork() {
+    val gate = CommandGate()
+    assertEquals("repeat", gate.accept(words("riff repeat song"), 1000).command)
+    assertEquals("pause", gate.accept(words("riff pause"), 3000).command)
+    assertEquals("resume", gate.accept(words("riff resume"), 5000).command)
+    assertEquals("shuffle", gate.accept(words("riff shuffle"), 7000).command)
+    assertEquals("previous", gate.accept(words("riff repeat the previous song"), 9000).command)
+  }
+
+  @Test fun voiceSearchQueryAndSpeakingExtensionWork() {
+    val gate = CommandGate()
+    val single = gate.accept(words("riff play blinding lights"), 1000)
+    assertTrue(single.wake)
+    assertEquals("play_query", single.command)
+    assertEquals("blinding lights", single.query)
+
+    assertTrue(gate.accept(words("riff"), 5000).wake)
+    assertEquals(7000L, gate.deadline)
+    gate.extendWhileSpeaking(6000)
+    assertEquals(9000L, gate.deadline)
+
+    val twoStep = gate.accept(words("play song by the weeknd"), 8000)
+    assertEquals("play_query", twoStep.command)
+    assertEquals("the weeknd", twoStep.query)
   }
 }

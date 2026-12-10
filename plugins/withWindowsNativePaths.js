@@ -1,6 +1,25 @@
-const { withProjectBuildGradle } = require('expo/config-plugins');
+const { withGradleProperties, withProjectBuildGradle } = require('expo/config-plugins');
 
 module.exports = function withWindowsNativePaths(config) {
+  config = withGradleProperties(config, (config) => {
+    const desired = {
+      reactNativeArchitectures: 'arm64-v8a',
+      'expo.useLegacyPackaging': 'true',
+      'android.enableShrinkResourcesInReleaseBuilds': 'true',
+      'expo.gif.enabled': 'false',
+      'expo.webp.enabled': 'false',
+    };
+    for (const [key, value] of Object.entries(desired)) {
+      const existing = config.modResults.find((item) => item.type === 'property' && item.key === key);
+      if (existing) {
+        existing.value = value;
+      } else {
+        config.modResults.push({ type: 'property', key, value });
+      }
+    }
+    return config;
+  });
+
   return withProjectBuildGradle(config, (config) => {
     const marker = '// Windows native object path limit';
     const anchor = 'apply plugin: "expo-root-project"';

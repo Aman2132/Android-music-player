@@ -8,12 +8,15 @@ export interface RiffStatus {
   input?: string | null;
   modelReady?: boolean;
 }
-export type RiffEvent = Partial<RiffStatus> & { command?: 'next' | 'previous' };
+export type RiffCommand = 'next' | 'previous' | 'repeat' | 'pause' | 'resume' | 'shuffle' | 'play_query';
+export type RiffEvent = Partial<RiffStatus> & { command?: RiffCommand; query?: string };
 
 export const riffNative = Platform.OS === 'android' ? requireOptionalNativeModule<{
   getStatus(): Promise<RiffStatus>;
   prepareModel(): Promise<void>;
   cancelDownload(): void;
+  setVocabulary(words: string[]): void;
+  speak(text: string): void;
   start(headset: boolean): Promise<void>;
   stop(): Promise<void>;
   addListener(event: 'onRiffEvent', listener: (event: RiffEvent) => void): { remove(): void };

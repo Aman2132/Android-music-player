@@ -20,10 +20,12 @@ const KEYS = {
 
 export interface RiffPrefs {
   headset: boolean;
+  voiceFeedback: boolean;
 }
 
 const DEFAULT_RIFF_PREFS: RiffPrefs = {
   headset: true,
+  voiceFeedback: true,
 };
 
 export interface PlayerPrefs {

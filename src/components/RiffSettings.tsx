@@ -4,7 +4,7 @@ import { useRiff } from '@/context/RiffContext';
 import { Colors } from '@/theme/tokens';
 
 export function RiffSettings() {
-  const { status, available, busy, headset, setHeadset, prepare, cancelDownload, enable, disable } = useRiff();
+  const { status, available, busy, headset, setHeadset, voiceFeedback, setVoiceFeedback, prepare, cancelDownload, enable, disable } = useRiff();
   const enabled = ['armed', 'listening', 'starting'].includes(status.phase);
   const downloading = status.phase === 'downloading';
   return <View style={styles.root}>
@@ -13,14 +13,21 @@ export function RiffSettings() {
       <Switch accessibilityLabel="Enable Riff voice control" value={enabled} disabled={!available || !status.modelReady || busy}
         onValueChange={(value) => { void (value ? enable() : disable()); }} trackColor={{ true: Colors.accent }} />
     </View>
-    <Text style={styles.detail}>Say “Riff”, wait for the tone, then “next” or “previous”. Music lowers while listening and returns after a command or seven seconds. “Cancel” ends the command.</Text>
+    <Text style={styles.detail}>Say “Riff”, wait for the chime, then say “next”, “previous”, “repeat”, “pause”, “resume”, “shuffle”, or “play [song or artist]”. Music lowers while listening and returns after a command or two seconds of silence.</Text>
     <Text style={styles.detail}>Enable before riding. Listening continues with the screen locked and uses extra battery. Speech is processed on your phone; audio is never uploaded or saved.</Text>
     <View style={styles.row}>
       <View style={styles.text}>
-        <Text style={styles.label}>Use headset microphone</Text>
-        <Text style={styles.detail}>Recommended inside a helmet. Bluetooth may switch to call-quality audio while Riff is enabled. Turn off to test with the phone mic.</Text>
+        <Text style={styles.label}>Voice feedback</Text>
+        <Text style={styles.detail}>Speak short offline confirmations and announce songs played by voice.</Text>
       </View>
-      <Switch accessibilityLabel="Use headset microphone" value={headset} disabled={enabled || busy || !available} onValueChange={setHeadset} trackColor={{ true: Colors.accent }} />
+      <Switch accessibilityLabel="Voice feedback" value={voiceFeedback} disabled={busy || !available} onValueChange={setVoiceFeedback} trackColor={{ true: Colors.accent }} />
+    </View>
+    <View style={styles.row}>
+      <View style={styles.text}>
+        <Text style={styles.label}>Auto-switch headset microphone</Text>
+        <Text style={styles.detail}>Automatically uses wired or Bluetooth headset mics when connected, and switches back to the phone mic when disconnected. Turn off to always use the phone mic.</Text>
+      </View>
+      <Switch accessibilityLabel="Auto-switch headset microphone" value={headset} disabled={enabled || busy || !available} onValueChange={setHeadset} trackColor={{ true: Colors.accent }} />
     </View>
     <Text accessibilityLiveRegion="polite" style={styles.status}>{available ? status.message : 'Available on Android after installing a new native build.'}</Text>
     {status.input && enabled && <Text style={styles.detail}>{status.input}</Text>}

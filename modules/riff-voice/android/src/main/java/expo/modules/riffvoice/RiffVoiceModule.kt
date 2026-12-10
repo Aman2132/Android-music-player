@@ -18,6 +18,7 @@ class RiffVoiceModule : Module() {
     OnCreate { RiffEvents.listener = { sendEvent("onRiffEvent", it) } }
     OnDestroy {
       RiffModel.cancelled.set(true)
+      RiffSpeaker.shutdown()
       appContext.reactContext?.let { it.stopService(Intent(it, RiffVoiceService::class.java)) }
       RiffEvents.listener = null
     }
@@ -42,6 +43,8 @@ class RiffVoiceModule : Module() {
     }
     // Cancellation must not queue behind the blocking download.
     Function("cancelDownload") { RiffModel.cancelled.set(true) }
+    Function("setVocabulary") { words: List<String> -> RiffVoiceService.updateVocabulary(words) }
+    Function("speak") { text: String -> appContext.reactContext?.let { RiffSpeaker.speak(it, text) } }
     AsyncFunction("start") { headset: Boolean ->
       val context = requireNotNull(appContext.reactContext)
       check((context as? ReactContext)?.lifecycleState == LifecycleState.RESUMED) { "Open Resonance to enable Riff" }

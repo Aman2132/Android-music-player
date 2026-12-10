@@ -11,7 +11,12 @@ internal object RiffEvents {
     listener?.invoke(snapshot)
   }
 
-  fun command(command: String) {
-    listener?.invoke(mapOf("command" to command))
+  fun command(command: String, query: String? = null) {
+    val payload = if (query != null) {
+      mapOf("command" to command, "query" to query)
+    } else {
+      mapOf("command" to command)
+    }
+    listener?.invoke(payload)
   }
 }

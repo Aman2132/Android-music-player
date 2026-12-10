@@ -83,13 +83,15 @@ After pulling changes to config plugins, run
 ### Riff voice control (Android, English)
 
 Open **Your Library → settings → Riff voice control**. Download the offline
-English model once, choose a song, connect your headset, and enable Riff while
-the app is visible. Say **“Riff”**, wait for the tone, then say **“next”** or
-**“previous”**. “Riff next” and “Riff play previous” also work in one utterance.
+English model once, choose a song, and enable Riff while the app is visible.
+Say **“Riff”**, wait for the chime, then say **“next”**, **“previous”**,
+**“repeat”**, **“pause”**, **“resume”**, **“shuffle”**, or **“play `<song or artist>`”**.
+“Riff next” and “Riff play previous” also work in one utterance.
 Voice “previous” always selects the previous song; the existing previous button
 still restarts the current song after three seconds. “Cancel” cancels listening.
+Optional offline **Voice feedback** announces confirmations and matched songs.
 
-Music drops to 20% of your selected volume during the seven-second command window.
+Music drops to 20% of your selected volume during the two-second command window.
 Your volume preference is preserved and restored after a command, timeout, stop,
 or error. Uncertain or unsupported commands do not change songs. Listening runs
 in an explicit microphone foreground service with a **Stop Riff** notification
@@ -105,10 +107,12 @@ uploading microphone audio or transcripts. Continuous recognition uses extra
 battery and model memory. This is a constrained speech-recognition prototype,
 not a trained, noise-validated keyword detector.
 
-**Use headset microphone** requires an actual headset input and stops Riff if it
-disconnects. Bluetooth can switch to a bidirectional call profile, reducing music
-quality for the duration of voice mode; disabling Riff restores the prior audio
-mode. Turn the option off to test with the phone microphone. Device routing,
+**Auto-switch headset microphone** automatically routes audio to wired or
+Bluetooth headset mics when connected and falls back to the phone microphone when
+disconnected. Bluetooth can switch to a bidirectional call profile, reducing music
+quality for the duration of voice mode; disabling Riff or disconnecting the
+headset restores the prior audio mode. Turn the option off to always use the phone
+microphone. Device routing,
 phone-call interruptions, muffled speech, and wind noise require physical-device
 testing; software cannot recover speech that never reaches the microphone.
 Test while stationary with the actual helmet and earbuds before relying on it.

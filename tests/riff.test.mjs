@@ -94,3 +94,47 @@ test('startRiff skips BLUETOOTH_CONNECT when headset mode is disabled', async ()
   ]);
   assert.deepEqual(started, [false]);
 });
+
+const searchSource = readFileSync(new URL('../src/services/riffSearch.ts', import.meta.url), 'utf8');
+const compiledSearch = ts.transpileModule(searchSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+}).outputText;
+
+function loadRiffSearch() {
+  const exports = {};
+  new Function('exports', compiledSearch)(exports);
+  return exports;
+}
+
+const sampleTracks = [
+  { id: '1', title: 'Blinding Lights', artist: 'The Weeknd', album: 'After Hours', available: true },
+  { id: '2', title: 'Starboy', artist: 'The Weeknd', album: 'Starboy', available: true },
+  { id: '3', title: 'Levitating', artist: 'Dua Lipa', album: 'Future Nostalgia', available: true },
+  { id: '4', title: 'Hidden Song', artist: 'Ghost', album: 'None', available: false },
+];
+
+test('buildRiffVocabulary extracts available title and artist words', () => {
+  const { buildRiffVocabulary } = loadRiffSearch();
+  const vocab = buildRiffVocabulary(sampleTracks);
+  assert.ok(vocab.includes('blinding'));
+  assert.ok(vocab.includes('weeknd'));
+  assert.ok(vocab.includes('levitating'));
+  assert.ok(!vocab.includes('hidden'));
+});
+
+test('findBestTrackMatch matches title, artist, and fuzzy typos', () => {
+  const { findBestTrackMatch } = loadRiffSearch();
+
+  const titleMatch = findBestTrackMatch(sampleTracks, 'blinding lights');
+  assert.equal(titleMatch?.track.id, '1');
+  assert.equal(titleMatch?.matchType, 'title');
+
+  const artistMatch = findBestTrackMatch(sampleTracks, 'the weeknd');
+  assert.equal(artistMatch?.matchType, 'artist');
+  assert.equal(artistMatch?.list.length, 2);
+
+  const fuzzyMatch = findBestTrackMatch(sampleTracks, 'levitatng');
+  assert.equal(fuzzyMatch?.track.id, '3');
+
+  assert.equal(findBestTrackMatch(sampleTracks, 'completely unknown track'), null);
+});

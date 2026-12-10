@@ -53,7 +53,8 @@
         }
       ],
       "expo-asset",
-      "./plugins/withWindowsNativePaths"
+      "./plugins/withWindowsNativePaths",
+      "./scripts/withAndroidBuilds.cjs"
     ],
     "experiments": {
       "typedRoutes": true,

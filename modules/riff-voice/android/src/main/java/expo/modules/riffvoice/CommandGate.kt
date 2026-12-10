@@ -2,8 +2,15 @@ package expo.modules.riffvoice
 
 /** Conservative, two-step command gate. No fuzzy matching of the wake word. */
 internal class CommandGate {
+  companion object {
+    const val COMMAND_WINDOW_MS = 2000L
+    const val SPEAKING_EXTENSION_MS = 3000L
+    private val SEARCH_PREFIXES = setOf("play", "search", "find")
+    private val FILLER_WORDS = setOf("song", "track", "music", "by")
+  }
+
   data class Word(val text: String, val confidence: Double)
-  data class Decision(val wake: Boolean = false, val command: String? = null)
+  data class Decision(val wake: Boolean = false, val command: String? = null, val query: String? = null)
   var deadline = 0L
     private set
   private var cooldownUntil = 0L
@@ -14,6 +21,12 @@ internal class CommandGate {
     return true
   }
 
+  fun extendWhileSpeaking(now: Long) {
+    if (deadline != 0L && now < deadline) {
+      deadline = maxOf(deadline, now + SPEAKING_EXTENSION_MS)
+    }
+  }
+
   fun accept(words: List<Word>, now: Long): Decision {
     expire(now)
     if (now < cooldownUntil || words.isEmpty()) return Decision()
@@ -22,20 +35,42 @@ internal class CommandGate {
     val wakeIndex = if (words[firstKnown].text == "hey") firstKnown + 1 else firstKnown
     val wake = words.getOrNull(wakeIndex)?.let { it.text == "riff" && it.confidence >= 0.8 } == true
     if (deadline == 0L && !wake) return Decision()
-    if (wake) deadline = now + 7000
+    if (wake) deadline = now + COMMAND_WINDOW_MS
     val commandWords = if (wake) words.drop(wakeIndex + 1) else words
     val phrase = commandWords.joinToString(" ") { it.text }
-    val command = when (phrase) {
+    val fixed = when (phrase) {
       "next", "play next", "next song", "next track", "skip" -> "next"
-      "previous", "play previous", "previous song", "previous track", "go back" -> "previous"
-      "cancel" -> "cancel"
+      "previous", "play previous", "previous song", "previous track", "go back",
+      "repeat previous", "repeat the previous song", "play previous song" -> "previous"
+      "repeat", "repeat song", "repeat track", "restart", "restart song", "play again", "start over" -> "repeat"
+      "pause", "pause music", "pause song", "stop", "stop music" -> "pause"
+      "resume", "play", "continue", "unpause", "resume music" -> "resume"
+      "shuffle", "toggle shuffle", "shuffle on", "shuffle off" -> "shuffle"
+      "cancel", "never mind" -> "cancel"
       else -> null
     }
-    if (command != null && commandWords.all { it.confidence >= 0.7 }) {
+    if (fixed != null && commandWords.all { it.confidence >= 0.7 }) {
       deadline = 0L
       cooldownUntil = now + 1200
-      return Decision(wake, command)
+      return Decision(wake, fixed)
     }
+
+    val firstCmdWord = commandWords.firstOrNull()?.text
+    if (firstCmdWord in SEARCH_PREFIXES && commandWords.size >= 2) {
+      val rest = commandWords.drop(1)
+        .dropWhile { it.text in FILLER_WORDS }
+        .filter { it.text != "[unk]" && it.text.isNotBlank() }
+      if (rest.isNotEmpty()) {
+        val avgConf = rest.sumOf { it.confidence } / rest.size
+        if (avgConf >= 0.65) {
+          val query = rest.joinToString(" ") { it.text }
+          deadline = 0L
+          cooldownUntil = now + 1200
+          return Decision(wake, "play_query", query)
+        }
+      }
+    }
+
     return Decision(wake)
   }
 }
