@@ -2,6 +2,7 @@ package expo.modules.riffvoice
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -13,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object RiffSpeaker {
   private val lock = Any()
   private var tts: TextToSpeech? = null
+  private var activeClip: MediaPlayer? = null
   private var ready = false
   private var initializing = false
   private var pendingText: String? = null
@@ -91,6 +93,56 @@ internal object RiffSpeaker {
           }
         }
       }
+    }
+  }
+
+  fun playHelloSir(context: Context, onComplete: (() -> Unit)? = null) {
+    val appContext = context.applicationContext
+    try {
+      val afd = appContext.resources.openRawResourceFd(R.raw.riff_hello_sir)
+      if (afd == null) {
+        speak(appContext, "Hello, sir.", onComplete)
+        return
+      }
+      var completed = false
+      val finish = {
+        synchronized(lock) {
+          if (!completed) {
+            completed = true
+            isSpeaking = false
+            quietUntilMs = SystemClock.elapsedRealtime() + 350L
+            try { activeClip?.release() } catch (_: Exception) { }
+            activeClip = null
+            onComplete?.invoke()
+          }
+        }
+      }
+      synchronized(lock) {
+        try { activeClip?.stop() } catch (_: Exception) { }
+        try { activeClip?.release() } catch (_: Exception) { }
+        val player = MediaPlayer().apply {
+          setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+              .build(),
+          )
+          setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+          afd.close()
+          setOnCompletionListener { finish() }
+          setOnErrorListener { _, _, _ ->
+            finish()
+            true
+          }
+          prepare()
+        }
+        activeClip = player
+        isSpeaking = true
+        quietUntilMs = SystemClock.elapsedRealtime() + 2500L
+        player.start()
+      }
+    } catch (_: Exception) {
+      speak(appContext, "Hello, sir.", onComplete)
     }
   }
 
@@ -178,6 +230,12 @@ internal object RiffSpeaker {
       initializing = false
       isSpeaking = false
       quietUntilMs = 0L
+      try {
+        activeClip?.stop()
+        activeClip?.release()
+      } catch (_: Exception) {
+      }
+      activeClip = null
       try {
         tts?.stop()
         tts?.shutdown()

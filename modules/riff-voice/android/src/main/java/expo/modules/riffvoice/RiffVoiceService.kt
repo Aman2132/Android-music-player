@@ -223,6 +223,13 @@ class RiffVoiceService : Service() {
 
   override fun onBind(intent: Intent?): IBinder? = null
 
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    if (running) {
+      updateStandbyMode(true)
+    }
+    super.onTaskRemoved(rootIntent)
+  }
+
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == "stop") {
       stopSelf()
@@ -611,7 +618,7 @@ class RiffVoiceService : Service() {
                     if (decision.standbyWake) {
                       listeningUntil = SystemClock.elapsedRealtime() + 5000L
                       emitState("listening", "Hello sir — listening…", inputName)
-                      RiffSpeaker.speak(this@RiffVoiceService, "Hello sir") {
+                      RiffSpeaker.playHelloSir(this@RiffVoiceService) {
                         handler.post {
                           if (running && listeningUntil != 0L) {
                             val freshDeadline = SystemClock.elapsedRealtime() + CommandGate.COMMAND_WINDOW_MS
