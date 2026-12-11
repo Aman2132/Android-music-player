@@ -14,6 +14,7 @@ interface TrackRowProps {
   index?: number;
   showIndex?: boolean;
   onPress: () => void;
+  onLongPress?: () => void;
   onMorePress?: (track: Track) => void;
 }
 
@@ -22,6 +23,7 @@ export function TrackRow({
   index,
   showIndex = false,
   onPress,
+  onLongPress,
   onMorePress,
 }: TrackRowProps) {
   const { isLiked, toggleLike } = useLibrary();
@@ -33,6 +35,8 @@ export function TrackRow({
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={320}
       disabled={track.available === false}
       accessibilityLabel={`${track.title}${track.available === false ? ', unavailable' : ''}`}
       style={({ pressed }) => [

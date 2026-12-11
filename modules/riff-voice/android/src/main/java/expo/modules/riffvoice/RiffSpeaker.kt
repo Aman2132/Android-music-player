@@ -16,6 +16,8 @@ internal object RiffSpeaker {
   private var ready = false
   private var initializing = false
   private var pendingText: String? = null
+  private var pendingOnComplete: (() -> Unit)? = null
+  private val completionCallbacks = mutableMapOf<String, () -> Unit>()
   private val utteranceSeq = AtomicInteger(0)
 
   @Volatile var isSpeaking: Boolean = false
@@ -52,58 +54,82 @@ internal object RiffSpeaker {
                 override fun onDone(utteranceId: String?) {
                   isSpeaking = false
                   quietUntilMs = SystemClock.elapsedRealtime() + 400L
+                  val cb = synchronized(lock) { utteranceId?.let { completionCallbacks.remove(it) } }
+                  cb?.invoke()
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
                   isSpeaking = false
                   quietUntilMs = SystemClock.elapsedRealtime() + 200L
+                  val cb = synchronized(lock) { utteranceId?.let { completionCallbacks.remove(it) } }
+                  cb?.invoke()
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
                   isSpeaking = false
                   quietUntilMs = SystemClock.elapsedRealtime() + 200L
+                  val cb = synchronized(lock) { utteranceId?.let { completionCallbacks.remove(it) } }
+                  cb?.invoke()
                 }
               })
             }
             val queued = pendingText
+            val queuedCb = pendingOnComplete
             pendingText = null
+            pendingOnComplete = null
             if (!queued.isNullOrBlank()) {
-              speakInternal(queued)
+              speakInternal(queued, queuedCb)
             }
           } else {
             ready = false
             tts = null
+            val queuedCb = pendingOnComplete
+            pendingText = null
+            pendingOnComplete = null
+            queuedCb?.invoke()
           }
         }
       }
     }
   }
 
-  fun speak(context: Context, text: String) {
+  fun speak(context: Context, text: String, onComplete: (() -> Unit)? = null) {
     val clean = text.trim()
-    if (clean.isEmpty()) return
+    if (clean.isEmpty()) {
+      onComplete?.invoke()
+      return
+    }
     synchronized(lock) {
       if (!ready) {
         pendingText = clean
+        pendingOnComplete = onComplete
         if (tts == null && !initializing) {
           init(context)
         }
         return
       }
-      speakInternal(clean)
+      speakInternal(clean, onComplete)
     }
   }
 
-  private fun speakInternal(text: String) {
-    val engine = tts ?: return
+  private fun speakInternal(text: String, onComplete: (() -> Unit)? = null) {
+    val engine = tts
+    if (engine == null) {
+      onComplete?.invoke()
+      return
+    }
     val id = "riff-tts-${utteranceSeq.incrementAndGet()}"
+    if (onComplete != null) {
+      completionCallbacks[id] = onComplete
+    }
     isSpeaking = true
     quietUntilMs = SystemClock.elapsedRealtime() + 2500L
     val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
     if (result != TextToSpeech.SUCCESS) {
       isSpeaking = false
       quietUntilMs = SystemClock.elapsedRealtime() + 200L
+      completionCallbacks.remove(id)?.invoke()
     }
   }
 
@@ -146,6 +172,8 @@ internal object RiffSpeaker {
   fun shutdown() {
     synchronized(lock) {
       pendingText = null
+      pendingOnComplete = null
+      completionCallbacks.clear()
       ready = false
       initializing = false
       isSpeaking = false

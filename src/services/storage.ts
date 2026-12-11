@@ -21,11 +21,15 @@ const KEYS = {
 export interface RiffPrefs {
   headset: boolean;
   voiceFeedback: boolean;
+  wakeWord: string;
+  enabled: boolean;
 }
 
 const DEFAULT_RIFF_PREFS: RiffPrefs = {
   headset: true,
   voiceFeedback: true,
+  wakeWord: 'riff',
+  enabled: false,
 };
 
 export interface PlayerPrefs {

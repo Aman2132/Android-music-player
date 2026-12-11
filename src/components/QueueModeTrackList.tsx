@@ -80,15 +80,15 @@ export function QueueModeToggleButton({
       ]}
       accessibilityRole="switch"
       accessibilityState={{ checked: active }}
-      accessibilityLabel="Queue Mode"
+      accessibilityLabel={active ? 'Done reordering queue' : 'Reorder queue'}
     >
       <Ionicons
-        name={active ? 'layers' : 'layers-outline'}
+        name={active ? 'checkmark-circle' : 'layers-outline'}
         size={14}
         color={active ? '#0A0A0D' : Colors.textPrimary}
       />
       <Text style={[styles.toggleText, active && styles.toggleTextActive]}>
-        Queue Mode
+        {active ? 'Done' : 'Reorder'}
       </Text>
     </Pressable>
   );
@@ -390,7 +390,7 @@ function QueueBuilderList({
     <View style={styles.queueBanner}>
       <View style={styles.bannerTopRow}>
         <View style={styles.bannerHintCol}>
-          <Text style={styles.bannerTitle}>Queue Builder</Text>
+          <Text style={styles.bannerTitle}>Queue Mode</Text>
           <Text style={styles.bannerSub}>
             Tap songs to order (1st, 2ndâ€¦) or drag â˜° handles
           </Text>
@@ -560,6 +560,10 @@ export function QueueModeTrackList({
                 index={idx}
                 showIndex={showIndex}
                 onPress={() => onPlayTrack(item, tracks)}
+                onLongPress={() => {
+                  hapticMedium();
+                  onQueueModeChange(true);
+                }}
                 onMorePress={onMorePress}
               />
             ))}
@@ -584,6 +588,10 @@ export function QueueModeTrackList({
           index={index}
           showIndex={showIndex}
           onPress={() => onPlayTrack(item, tracks)}
+          onLongPress={() => {
+            hapticMedium();
+            onQueueModeChange(true);
+          }}
           onMorePress={onMorePress}
         />
       )}

@@ -34,7 +34,7 @@ class CommandGateTest {
 
   @Test fun lowConfidenceAndAmbiguousSpeechNeverSkip() {
     val gate = CommandGate()
-    assertFalse(gate.accept(words("riff", 0.79), 1000).wake)
+    assertFalse(gate.accept(words("riff", 0.89), 1000).wake)
     gate.accept(words("riff"), 2000)
     assertNull(gate.accept(words("previous", 0.69), 2100).command)
     assertNull(gate.accept(words("next previous"), 2200).command)
@@ -83,6 +83,43 @@ class CommandGateTest {
     assertEquals("resume", gate.accept(words("riff resume"), 5000).command)
     assertEquals("shuffle", gate.accept(words("riff shuffle"), 7000).command)
     assertEquals("previous", gate.accept(words("riff repeat the previous song"), 9000).command)
+    assertEquals("next", gate.accept(words("riff play next song"), 11000).command)
+    assertEquals("next", gate.accept(words("riff play the next song"), 13000).command)
+  }
+
+  @Test fun customWakeWordWorks() {
+    val gate = CommandGate("nova")
+    assertFalse(gate.accept(words("riff next"), 1000).wake)
+    val result = gate.accept(words("hey nova play next song"), 2000)
+    assertTrue(result.wake)
+    assertEquals("next", result.command)
+  }
+
+  @Test fun standbyModeRequiresHeyPrefix() {
+    val gate = CommandGate("riff")
+    gate.standbyMode = true
+
+    val bareWake = gate.accept(words("riff"), 1000)
+    assertFalse(bareWake.wake)
+    assertNull(bareWake.command)
+
+    val bareCmd = gate.accept(words("riff next"), 2000)
+    assertFalse(bareCmd.wake)
+    assertNull(bareCmd.command)
+
+    val heyWake = gate.accept(words("hey riff"), 3000)
+    assertTrue(heyWake.wake)
+    assertTrue(heyWake.standbyWake)
+    assertNull(heyWake.command)
+
+    val followUp = gate.accept(words("play blinding lights"), 4000)
+    assertEquals("play_query", followUp.command)
+    assertEquals("blinding lights", followUp.query)
+
+    gate.standbyMode = false
+    val activeWake = gate.accept(words("riff"), 7000)
+    assertTrue(activeWake.wake)
+    assertFalse(activeWake.standbyWake)
   }
 
   @Test fun voiceSearchQueryAndSpeakingExtensionWork() {

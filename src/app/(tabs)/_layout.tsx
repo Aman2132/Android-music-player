@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MiniPlayer } from '@/components/MiniPlayer';
 import { Colors, TAB_BAR_HEIGHT } from '@/theme/tokens';
 
-type TabRouteName = 'index' | 'all' | 'device' | 'favorites' | 'library';
+type TabRouteName = 'index' | 'device' | 'favorites' | 'library';
 
 const TAB_META: Record<
   TabRouteName,
@@ -18,8 +18,7 @@ const TAB_META: Record<
     inactiveIcon: keyof typeof Ionicons.glyphMap;
   }
 > = {
-  index: { label: 'Featured', activeIcon: 'sparkles', inactiveIcon: 'sparkles-outline' },
-  all: { label: 'All', activeIcon: 'musical-notes', inactiveIcon: 'musical-notes-outline' },
+  index: { label: 'All', activeIcon: 'musical-notes', inactiveIcon: 'musical-notes-outline' },
   device: {
     label: 'On Device',
     activeIcon: 'phone-portrait',
@@ -111,8 +110,7 @@ export default function TabLayout() {
         headerShown: false,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Featured' }} />
-      <Tabs.Screen name="all" options={{ title: 'All' }} />
+      <Tabs.Screen name="index" options={{ title: 'All' }} />
       <Tabs.Screen name="device" options={{ title: 'On Device' }} />
       <Tabs.Screen name="favorites" options={{ title: 'Favorites' }} />
       <Tabs.Screen name="library" options={{ title: 'Library' }} />

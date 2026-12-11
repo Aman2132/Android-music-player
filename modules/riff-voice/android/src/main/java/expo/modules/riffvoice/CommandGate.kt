@@ -1,19 +1,45 @@
 package expo.modules.riffvoice
 
 /** Conservative, two-step command gate. No fuzzy matching of the wake word. */
-internal class CommandGate {
+internal class CommandGate(initialWakeWord: String = DEFAULT_WAKE_WORD) {
   companion object {
+    const val DEFAULT_WAKE_WORD = "riff"
     const val COMMAND_WINDOW_MS = 2000L
     const val SPEAKING_EXTENSION_MS = 3000L
+    const val WAKE_CONFIDENCE = 0.90
     private val SEARCH_PREFIXES = setOf("play", "search", "find")
     private val FILLER_WORDS = setOf("song", "track", "music", "by")
+    private val ARTICLES = setOf("the", "this", "a")
+
+    fun normalizeWakeWord(raw: String?): String {
+      val firstWord = (raw ?: "")
+        .lowercase()
+        .replace(Regex("[^a-z\\s]"), " ")
+        .trim()
+        .split(Regex("\\s+"))
+        .firstOrNull { it.length >= 2 }
+      return firstWord ?: DEFAULT_WAKE_WORD
+    }
   }
 
   data class Word(val text: String, val confidence: Double)
-  data class Decision(val wake: Boolean = false, val command: String? = null, val query: String? = null)
+  data class Decision(
+    val wake: Boolean = false,
+    val command: String? = null,
+    val query: String? = null,
+    val standbyWake: Boolean = false,
+  )
+
+  var wakeWord: String = normalizeWakeWord(initialWakeWord)
+    private set
+  var standbyMode: Boolean = false
   var deadline = 0L
     private set
   private var cooldownUntil = 0L
+
+  fun setWakeWord(raw: String) {
+    wakeWord = normalizeWakeWord(raw)
+  }
 
   fun expire(now: Long): Boolean {
     if (deadline == 0L || now < deadline) return false
@@ -32,16 +58,23 @@ internal class CommandGate {
     if (now < cooldownUntil || words.isEmpty()) return Decision()
     val firstKnown = words.indexOfFirst { it.text != "[unk]" }
     if (firstKnown < 0) return Decision()
-    val wakeIndex = if (words[firstKnown].text == "hey") firstKnown + 1 else firstKnown
-    val wake = words.getOrNull(wakeIndex)?.let { it.text == "riff" && it.confidence >= 0.8 } == true
+    val hasHey = words[firstKnown].text == "hey"
+    val wakeIndex = if (hasHey) firstKnown + 1 else firstKnown
+    val wakeMatched = words.getOrNull(wakeIndex)?.let {
+      it.text == wakeWord && it.confidence >= WAKE_CONFIDENCE
+    } == true
+    val wake = if (standbyMode) hasHey && wakeMatched else wakeMatched
+    val isStandbyWake = wake && standbyMode
     if (deadline == 0L && !wake) return Decision()
     if (wake) deadline = now + COMMAND_WINDOW_MS
     val commandWords = if (wake) words.drop(wakeIndex + 1) else words
-    val phrase = commandWords.joinToString(" ") { it.text }
-    val fixed = when (phrase) {
-      "next", "play next", "next song", "next track", "skip" -> "next"
-      "previous", "play previous", "previous song", "previous track", "go back",
-      "repeat previous", "repeat the previous song", "play previous song" -> "previous"
+    val normalizedPhrase = commandWords
+      .filter { it.text !in ARTICLES }
+      .joinToString(" ") { it.text }
+    val fixed = when (normalizedPhrase) {
+      "next", "play next", "next song", "next track", "play next song", "play next track", "skip", "skip song", "skip track" -> "next"
+      "previous", "play previous", "previous song", "previous track", "play previous song", "play previous track", "go back",
+      "repeat previous", "repeat previous song", "repeat previous track" -> "previous"
       "repeat", "repeat song", "repeat track", "restart", "restart song", "play again", "start over" -> "repeat"
       "pause", "pause music", "pause song", "stop", "stop music" -> "pause"
       "resume", "play", "continue", "unpause", "resume music" -> "resume"
@@ -52,7 +85,7 @@ internal class CommandGate {
     if (fixed != null && commandWords.all { it.confidence >= 0.7 }) {
       deadline = 0L
       cooldownUntil = now + 1200
-      return Decision(wake, fixed)
+      return Decision(wake, fixed, standbyWake = isStandbyWake)
     }
 
     val firstCmdWord = commandWords.firstOrNull()?.text
@@ -66,11 +99,11 @@ internal class CommandGate {
           val query = rest.joinToString(" ") { it.text }
           deadline = 0L
           cooldownUntil = now + 1200
-          return Decision(wake, "play_query", query)
+          return Decision(wake, "play_query", query, standbyWake = isStandbyWake)
         }
       }
     }
 
-    return Decision(wake)
+    return Decision(wake, standbyWake = isStandbyWake)
   }
 }
