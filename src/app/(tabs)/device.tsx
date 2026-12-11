@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
@@ -90,7 +90,7 @@ export default function OnDeviceScreen() {
           <View style={styles.titleCol}>
             <Text style={styles.title}>On Device</Text>
             <Text style={styles.subtitle}>
-              {localTracks.length} {localTracks.length === 1 ? 'song' : 'songs'} •{' '}
+              {localTracks.length} {localTracks.length === 1 ? 'song' : 'songs'} â€¢{' '}
               {visibleFolders.length}{' '}
               {visibleFolders.length === 1 ? 'folder' : 'folders'}
             </Text>
@@ -174,7 +174,7 @@ export default function OnDeviceScreen() {
               style={styles.pillBtn}
             >
               <Ionicons name="swap-vertical" size={14} color={Colors.textSecondary} />
-              <Text style={styles.pillBtnText}>{sortAZ ? 'A–Z' : 'Default'}</Text>
+              <Text style={styles.pillBtnText}>{sortAZ ? 'Aâ€“Z' : 'Default'}</Text>
             </Pressable>
 
             {mode === 'songs' && (

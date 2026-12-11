@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -42,7 +42,7 @@ export function FolderList({
           >
             <Ionicons name="scan-outline" size={15} color="#0A0A0D" />
             <Text style={styles.scanBtnText}>
-              {isScanning ? 'Scanning…' : 'Scan Phone'}
+              {isScanning ? 'Scanningâ€¦' : 'Scan Phone'}
             </Text>
           </Pressable>
         )}
@@ -85,7 +85,7 @@ export function FolderList({
             <Text style={styles.folderStats}>
               {folder.count} {folder.count === 1 ? 'song' : 'songs'}
               {folder.totalDuration > 0
-                ? ` • ${formatTotalMinutes(folder.totalDuration)}`
+                ? ` â€¢ ${formatTotalMinutes(folder.totalDuration)}`
                 : ''}
             </Text>
           </View>

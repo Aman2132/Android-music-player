@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -83,8 +83,8 @@ export function TrackRow({
             </View>
           )}
           <Text style={styles.subtitle} numberOfLines={1}>
-            {track.available === false ? 'Unavailable · file removed or access lost' : track.artist}
-            {track.duration > 0 ? ` • ${formatDuration(track.duration)}` : ''}
+            {track.available === false ? 'Unavailable Â· file removed or access lost' : track.artist}
+            {track.duration > 0 ? ` â€¢ ${formatDuration(track.duration)}` : ''}
           </Text>
         </View>
       </View>

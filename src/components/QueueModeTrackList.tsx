@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import React, {
   createContext,
@@ -242,7 +242,7 @@ export function DraggableQueueRow({
           </Text>
           <Text style={styles.trackSub} numberOfLines={1}>
             {track.artist}
-            {track.duration > 0 ? ` • ${formatDuration(track.duration)}` : ''}
+            {track.duration > 0 ? ` â€¢ ${formatDuration(track.duration)}` : ''}
           </Text>
         </View>
 
@@ -392,7 +392,7 @@ function QueueBuilderList({
         <View style={styles.bannerHintCol}>
           <Text style={styles.bannerTitle}>Queue Builder</Text>
           <Text style={styles.bannerSub}>
-            Tap songs to order (1st, 2nd…) or drag ☰ handles
+            Tap songs to order (1st, 2ndâ€¦) or drag â˜° handles
           </Text>
         </View>
         {effectivePickedCount > 0 && (

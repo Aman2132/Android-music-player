@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useMemo, useState } from 'react';
 import {
   Modal,
@@ -249,7 +249,7 @@ export function AddSongsToPlaylistSheet({
             <View style={styles.headerMetaCol}>
               <Text style={styles.sheetTitle}>Add Songs</Text>
               <Text style={styles.sheetSub} numberOfLines={1}>
-                {playlist?.title ?? 'Playlist'} • {selectedIds.size} selected
+                {playlist?.title ?? 'Playlist'} â€¢ {selectedIds.size} selected
               </Text>
             </View>
             <Pressable onPress={onClose} style={styles.newPlBtn}>
@@ -305,7 +305,7 @@ export function AddSongsToPlaylistSheet({
                       </Text>
                       <Text style={styles.plCount} numberOfLines={1}>
                         {item.artist}
-                        {item.duration > 0 ? ` • ${formatDuration(item.duration)}` : ''}
+                        {item.duration > 0 ? ` â€¢ ${formatDuration(item.duration)}` : ''}
                       </Text>
                     </View>
                     <Ionicons

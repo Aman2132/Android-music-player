@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -82,7 +82,7 @@ export default function FavoritesScreen() {
             style={styles.pillBtn}
           >
             <Ionicons name="swap-vertical" size={14} color={Colors.textSecondary} />
-            <Text style={styles.pillBtnText}>{sortAZ ? 'A–Z' : 'Recent'}</Text>
+            <Text style={styles.pillBtnText}>{sortAZ ? 'Aâ€“Z' : 'Recent'}</Text>
           </Pressable>
 
           {filteredFavorites.length > 0 && (

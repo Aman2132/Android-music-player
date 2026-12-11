@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -211,9 +211,9 @@ export default function PlaylistDetailScreen() {
               <Text style={styles.description}>{playlist.description}</Text>
 
               <Text style={styles.metaStats}>
-                {playlist.subtitle} • {tracks.length}{' '}
+                {playlist.subtitle} â€¢ {tracks.length}{' '}
                 {tracks.length === 1 ? 'song' : 'songs'}
-                {totalSeconds > 0 ? ` • ${formatTotalMinutes(totalSeconds)}` : ''}
+                {totalSeconds > 0 ? ` â€¢ ${formatTotalMinutes(totalSeconds)}` : ''}
               </Text>
             </View>
 
@@ -242,7 +242,7 @@ export default function PlaylistDetailScreen() {
                         <Ionicons name="scan-outline" size={15} color={Colors.textPrimary} />
                       )}
                       <Text style={styles.pillBtnText}>
-                        {isScanning ? 'Scanning…' : 'Scan'}
+                        {isScanning ? 'Scanningâ€¦' : 'Scan'}
                       </Text>
                     </Pressable>
                     <Pressable
@@ -252,7 +252,7 @@ export default function PlaylistDetailScreen() {
                     >
                       <Ionicons name="folder-open-outline" size={15} color={Colors.textPrimary} />
                       <Text style={styles.pillBtnText}>
-                        {isImporting ? 'Importing…' : 'Import'}
+                        {isImporting ? 'Importingâ€¦' : 'Import'}
                       </Text>
                     </Pressable>
                   </>

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,7 +40,7 @@ export default function LibrarySettingsScreen() {
             <Text style={styles.title}>Music folders</Text>
             <Text style={styles.detail}>Scan to discover folders. With no selection, all folders are included. Select folders to limit your library; exclusions also apply to subfolders. Imported files remain available.</Text>
             <View style={styles.actions}>
-              <Pressable disabled={isScanning || !isHydrated} onPress={scanDeviceMusic} style={styles.button}><Text style={styles.link}>{isScanning ? 'Scanning…' : 'Scan folders'}</Text></Pressable>
+              <Pressable disabled={isScanning || !isHydrated} onPress={scanDeviceMusic} style={styles.button}><Text style={styles.link}>{isScanning ? 'Scanningâ€¦' : 'Scan folders'}</Text></Pressable>
               <Pressable onPress={() => updateSettings({ includedFolders: [], excludedFolders: [] })} style={styles.button}><Text style={styles.link}>Reset folder filters</Text></Pressable>
             </View>
             {folders.length === 0 && <Text style={styles.detail}>No folders discovered yet.</Text>}
@@ -48,14 +48,14 @@ export default function LibrarySettingsScreen() {
         </>}
         renderItem={({ item }) => <View style={styles.folder}>
           <Pressable onPress={() => router.push({ pathname: '/playlist/[id]', params: { id: `folder:${encodeURIComponent(item.path)}` } })}>
-            <Text style={styles.label}>{item.path}</Text><Text style={styles.detail}>{item.count} audio files · Tap to browse</Text>
+            <Text style={styles.label}>{item.path}</Text><Text style={styles.detail}>{item.count} audio files Â· Tap to browse</Text>
           </Pressable>
           <View style={styles.actions}>
             <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: settings.includedFolders.includes(item.path) }} onPress={() => toggleFolder('includedFolders', item.path)} style={styles.button}>
-              <Text style={styles.link}>{settings.includedFolders.includes(item.path) ? '✓ Selected folder' : 'Select folder'}</Text>
+              <Text style={styles.link}>{settings.includedFolders.includes(item.path) ? 'âœ“ Selected folder' : 'Select folder'}</Text>
             </Pressable>
             <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: settings.excludedFolders.includes(item.path) }} onPress={() => toggleFolder('excludedFolders', item.path)} style={styles.button}>
-              <Text style={styles.link}>{settings.excludedFolders.includes(item.path) ? '✓ Excluded' : 'Exclude'}</Text>
+              <Text style={styles.link}>{settings.excludedFolders.includes(item.path) ? 'âœ“ Excluded' : 'Exclude'}</Text>
             </Pressable>
           </View>
         </View>}

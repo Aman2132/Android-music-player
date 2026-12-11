@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useLayoutEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -172,7 +172,7 @@ function QueueSheetBody({ onClose }: { onClose: () => void }) {
           {tapOrderMode && upcoming.length > 0 && (
             <View style={styles.modeBanner}>
               <Text style={styles.modeBannerText}>
-                Tap songs to set 1st, 2nd, 3rd up next — or drag ☰ anytime.
+                Tap songs to set 1st, 2nd, 3rd up next â€” or drag â˜° anytime.
               </Text>
               {pickedCount > 0 && (
                 <View style={styles.pickedBadge}>

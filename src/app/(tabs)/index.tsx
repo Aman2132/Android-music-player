@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -347,7 +347,7 @@ export default function FeaturedScreen() {
                 <Pressable onPress={scanDeviceMusic} style={styles.bannerPrimaryBtn}>
                   <Ionicons name="musical-note" size={14} color="#0A0A0D" />
                   <Text style={styles.bannerPrimaryText}>
-                    {isScanning ? 'Scanning…' : 'Scan Phone'}
+                    {isScanning ? 'Scanningâ€¦' : 'Scan Phone'}
                   </Text>
                 </Pressable>
                 <Pressable onPress={handleImport} style={styles.bannerSecondaryBtn}>

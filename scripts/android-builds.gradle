@@ -8,6 +8,8 @@ if (!targetArchs.isEmpty()) {
     android.defaultConfig.ndk.abiFilters.addAll(targetArchs)
 }
 
+android.defaultConfig.resourceConfigurations += ['en']
+
 android.buildTypes.create('preview') {
     initWith android.buildTypes.release
     matchingFallbacks = ['release']

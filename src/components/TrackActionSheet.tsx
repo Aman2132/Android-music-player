@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -103,12 +103,12 @@ export function TrackActionSheet({
                 {track.title}
               </Text>
               <Text style={styles.trackSub} numberOfLines={1}>
-                {track.artist} • {track.album}
+                {track.artist} â€¢ {track.album}
               </Text>
               <Text style={styles.trackMeta} numberOfLines={1}>
                 {track.folder ? `${normalizeFolderPath(track.folder)}` : track.genre}
-                {track.duration > 0 ? ` • ${formatDuration(track.duration)}` : ''}
-                {track.bpm ? ` • ${track.bpm} BPM` : ''}
+                {track.duration > 0 ? ` â€¢ ${formatDuration(track.duration)}` : ''}
+                {track.bpm ? ` â€¢ ${track.bpm} BPM` : ''}
               </Text>
             </View>
           </View>

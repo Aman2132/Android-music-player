@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
@@ -204,7 +204,7 @@ export default function LibraryScreen() {
 
           <Pressable onPress={() => setSortAZ((s) => !s)} style={styles.sortBtn}>
             <Ionicons name="swap-vertical" size={14} color={Colors.textSecondary} />
-            <Text style={styles.sortText}>{sortAZ ? 'A–Z' : 'Recent'}</Text>
+            <Text style={styles.sortText}>{sortAZ ? 'Aâ€“Z' : 'Recent'}</Text>
           </Pressable>
         </View>
       </View>
@@ -287,7 +287,7 @@ export default function LibraryScreen() {
                         </Text>
                       </View>
                       <Text style={styles.plSub} numberOfLines={1}>
-                        {pl.subtitle} • {pl.trackIds.length}{' '}
+                        {pl.subtitle} â€¢ {pl.trackIds.length}{' '}
                         {pl.trackIds.length === 1 ? 'song' : 'songs'}
                       </Text>
                     </View>
@@ -353,7 +353,7 @@ export default function LibraryScreen() {
                       {group.artist}
                     </Text>
                     <Text style={styles.plSub}>
-                      Artist • {group.tracks.length}{' '}
+                      Artist â€¢ {group.tracks.length}{' '}
                       {group.tracks.length === 1 ? 'song' : 'songs'}
                     </Text>
                   </View>

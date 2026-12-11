@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -195,7 +195,7 @@ export default function NowPlayingScreen() {
                 <View style={styles.noLyrics}>
                   <Ionicons name="musical-note" size={28} color={Colors.textSecondary} />
                   <Text style={styles.noLyricsText}>
-                    Local audio file — enjoy pure instrumental playback.
+                    Local audio file â€” enjoy pure instrumental playback.
                   </Text>
                 </View>
               )}
@@ -222,8 +222,8 @@ export default function NowPlayingScreen() {
                 />
                 <Text style={styles.telemetryText}>
                   {currentTrack.genre}
-                  {currentTrack.bpm ? ` • ${currentTrack.bpm} BPM` : ''}
-                  {playbackRate !== 1 ? ` • ${playbackRate}x` : ''}
+                  {currentTrack.bpm ? ` â€¢ ${currentTrack.bpm} BPM` : ''}
+                  {playbackRate !== 1 ? ` â€¢ ${playbackRate}x` : ''}
                 </Text>
               </View>
             </View>
@@ -237,7 +237,7 @@ export default function NowPlayingScreen() {
               {currentTrack.title}
             </Text>
             <Text style={styles.trackArtist} numberOfLines={1}>
-              {currentTrack.artist} • {currentTrack.album}
+              {currentTrack.artist} â€¢ {currentTrack.album}
             </Text>
           </View>
 

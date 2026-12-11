@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -91,7 +91,7 @@ export default function AllSongsScreen() {
               style={styles.pillBtn}
             >
               <Ionicons name="swap-vertical" size={14} color={Colors.textSecondary} />
-              <Text style={styles.pillBtnText}>{sortAZ ? 'A–Z' : 'Recent'}</Text>
+              <Text style={styles.pillBtnText}>{sortAZ ? 'Aâ€“Z' : 'Recent'}</Text>
             </Pressable>
 
             {filteredTracks.length > 0 && (
@@ -140,7 +140,7 @@ export default function AllSongsScreen() {
               <View style={styles.emptyActions}>
                 <Pressable onPress={scanDeviceMusic} style={styles.primaryBtn}>
                   <Text style={styles.primaryBtnText}>
-                    {isScanning ? 'Scanning…' : 'Scan Phone'}
+                    {isScanning ? 'Scanningâ€¦' : 'Scan Phone'}
                   </Text>
                 </Pressable>
                 <Pressable onPress={handleImport} style={styles.secondaryBtn}>

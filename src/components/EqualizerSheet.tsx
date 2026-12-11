@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -32,7 +32,7 @@ export function EqualizerSheet({ visible, onClose }: EqualizerSheetProps) {
             <View>
               <Text style={styles.heading}>Audio Engine & EQ</Text>
               <Text style={styles.subheading}>
-                {activePreset.name} • {playbackRate}x Speed • {Math.round(volume * 100)}% Gain
+                {activePreset.name} â€¢ {playbackRate}x Speed â€¢ {Math.round(volume * 100)}% Gain
               </Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn}>
